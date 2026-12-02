@@ -1,0 +1,38 @@
+[
+  {
+    "id": "general_web",
+    "name_ar": "البحث العام في الويب",
+    "name_en": "Open Web Search",
+    "site_filter": "",
+    "keywords_ar": "",
+    "keywords_en": "",
+    "enabled": true
+  },
+  {
+    "id": "etimad",
+    "name_ar": "منصة اعتماد (etimad.sa)",
+    "name_en": "Etimad Platform (etimad.sa)",
+    "site_filter": "site:etimad.sa",
+    "keywords_ar": "",
+    "keywords_en": "",
+    "enabled": true
+  },
+  {
+    "id": "linkedin",
+    "name_ar": "لينكدإن (LinkedIn)",
+    "name_en": "LinkedIn Posts",
+    "site_filter": "site:linkedin.com/posts",
+    "keywords_ar": "",
+    "keywords_en": "",
+    "enabled": true
+  },
+  {
+    "id": "biz_news",
+    "name_ar": "الصحف الاقتصادية",
+    "name_en": "Business & Financial News",
+    "site_filter": "(site:argaam.com OR site:maaal.com OR site:aleqt.com OR site:meed.com)",
+    "keywords_ar": "",
+    "keywords_en": "",
+    "enabled": true
+  }
+]

@@ -1,0 +1,8 @@
+streamlit
+pandas
+openpyxl
+python-dotenv
+crewai
+pydantic
+requests
+beautifulsoup4

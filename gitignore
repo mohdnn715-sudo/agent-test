@@ -1,0 +1,19 @@
+# ملفات البيئة السرية والمفاتيح
+.env
+.env.*
+!.env.example
+
+# ملفات الإكسل والبيانات المحلية المؤقتة
+Sales_Leads_AR.xlsx
+Sales_Leads_EN.xlsx
+Sales_Leads.xlsx
+*.xlsx
+
+# بيئة بايثون والكاش
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.streamlit/secrets.toml
