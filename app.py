@@ -8,35 +8,11 @@ import pandas as pd
 import streamlit as st
 
 st.set_page_config(
-    page_title="Leads Agent - Diagnostic Mode",
+    page_title="وكيل الفرص • Leads Agent",
     page_icon="✦",
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-st.write("STEP 1: App started & set_page_config executed")
-
-# --- TEST 2: Environment & Secrets ---
-env_status = {
-    "GEMINI_API_KEY": bool(os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "")),
-    "SERPAPI_API_KEY": bool(os.getenv("SERPAPI_API_KEY") or st.secrets.get("SERPAPI_API_KEY", "")),
-    "SERPER_API_KEY": bool(os.getenv("SERPER_API_KEY") or st.secrets.get("SERPER_API_KEY", "")),
-    "APOLLO_API_KEY": bool(os.getenv("APOLLO_API_KEY") or st.secrets.get("APOLLO_API_KEY", "")),
-    "EMAIL_SENDER": bool(os.getenv("EMAIL_SENDER") or st.secrets.get("EMAIL_SENDER", "")),
-    "EMAIL_APP_PASSWORD": bool(os.getenv("EMAIL_APP_PASSWORD") or st.secrets.get("EMAIL_APP_PASSWORD", "")),
-}
-st.write("STEP 2: Env / Secrets check:", env_status)
-
-# --- TEST 3: Module Imports ---
-try:
-    from main import run_lead_generation, get_excel_path_for_lang
-    import email_notifier
-    st.write("STEP 3: Imported main and email_notifier successfully")
-except Exception as imp_err:
-    st.error("STEP 3 FAILED: Import error")
-    st.exception(imp_err)
-    st.code(traceback.format_exc())
-    st.stop()
 
 SOURCES_FILE = "custom_sources.json"
 
@@ -335,9 +311,12 @@ html, body, .stApp {
   direction: __DIR__;
   text-align: __ALIGN__;
   font-family: __FONT__;
+  background-color: var(--bg) !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
 }
 .stApp {
-  background: var(--bg);
+  background: var(--bg) !important;
   color: var(--text);
 }
 .stApp :where(p, label, li, h1, h2, h3, h4, h5, h6, th, td, button, input, textarea, a) {
@@ -349,7 +328,7 @@ html, body, .stApp {
 .stApp input, .stApp textarea { caret-color: var(--primary); }
 ::selection { background: var(--primary-100); color: var(--primary-700); }
 
-* { scrollbar-width: thin; scrollbar-color: #f0b6d0 transparent; }
+* { scrollbar-width: thin; scrollbar-color: #f0b6d0 transparent; box-sizing: border-box; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb {
   background: #f0b6d0; border-radius: 999px;
@@ -649,6 +628,7 @@ button[role="tab"][aria-selected="true"]:hover {
 div[data-testid="stDataFrame"] {
   border: 1px solid var(--border-strong); border-radius: var(--radius-md);
   overflow: hidden; box-shadow: var(--shadow-sm);
+  max-width: 100% !important;
 }
 div[data-testid="stAlert"] { border-radius: var(--radius-sm); }
 div[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) div[data-baseweb="notification"],
@@ -691,31 +671,85 @@ div[data-testid="stForm"] {
 .src-name { font-weight: 600; color: var(--text) !important; }
 
 @media (max-width: 768px) {
-  .block-container { padding: 1rem 0.9rem 3rem !important; }
-  .hero { padding: 26px 22px 24px; }
-  .hero h1 { font-size: 1.5rem; }
-  .hero p { font-size: 0.94rem; }
-  .kpi-value { font-size: 1.35rem; }
-  [data-baseweb="tab-list"] { width: 100% !important; overflow-x: auto; }
+  html, body, .stApp, .main, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stHorizontalBlock"] {
+    background-color: #fdf2f8 !important;
+    background: #fdf2f8 !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+  .block-container {
+    padding: 1rem 0.85rem 3rem !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+    gap: 0.65rem !important;
+  }
+  [data-testid="column"] {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+  .hero {
+    padding: 22px 18px 20px;
+    border-radius: 18px;
+    margin-bottom: 16px;
+  }
+  .hero h1 { font-size: 1.42rem; line-height: 1.45; }
+  .hero p { font-size: 0.92rem; line-height: 1.75; }
+  .pills { gap: 6px; margin-top: 14px; }
+  .pill { font-size: 0.75rem; padding: 5px 11px; }
+  .kpi { min-height: 74px; padding: 13px 14px; gap: 11px; }
+  .kpi-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .kpi-value { font-size: 1.32rem; }
+  .kpi-value.sm { font-size: 0.86rem; }
+  .empty { padding: 34px 16px; border-radius: 18px; }
+  .src-row { flex-wrap: wrap; padding: 10px 12px; }
+  [data-baseweb="tab-list"] {
+    width: 100% !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  button[role="tab"] {
+    white-space: nowrap !important;
+    padding: 8px 13px !important;
+    font-size: 0.84rem !important;
+  }
 }
 </style>
 """
 
-# --- TEST 4: CSS Injection ---
 try:
-    font_stack = "'Cairo', 'Poppins', sans-serif" if is_rtl else "'Poppins', 'Cairo', sans-serif"
-    css = (
-        BASE_CSS.replace("__FONT__", font_stack)
-        .replace("__DIR__", "rtl" if is_rtl else "ltr")
-        .replace("__ALIGN__", "right" if is_rtl else "left")
-        .replace("__LS_TIGHT__", "0" if is_rtl else "-0.02em")
-        .replace("__LS_WIDE__", "0" if is_rtl else "0.08em")
-    )
-    st.markdown(css, unsafe_allow_html=True)
-    st.write("STEP 4: CSS injected successfully")
-except Exception as css_err:
-    st.error("STEP 4 FAILED: CSS error")
-    st.exception(css_err)
+    from main import run_lead_generation, get_excel_path_for_lang
+    import email_notifier
+except Exception as imp_err:
+    st.error("تعذر تحميل وحدات التشغيل الأساسية (main / email_notifier).")
+    st.exception(imp_err)
+    st.stop()
+
+if "ui_lang" not in st.session_state:
+    st.session_state.ui_lang = "ar"
+if "open_search_query" not in st.session_state:
+    st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
+if "recipient_email_input" not in st.session_state:
+    st.session_state.recipient_email_input = ""
+
+lang = st.session_state.ui_lang
+t = UI_TEXT[lang]
+is_rtl = lang == "ar"
+
+font_stack = "'Cairo', 'Poppins', sans-serif" if is_rtl else "'Poppins', 'Cairo', sans-serif"
+css = (
+    BASE_CSS.replace("__FONT__", font_stack)
+    .replace("__DIR__", "rtl" if is_rtl else "ltr")
+    .replace("__ALIGN__", "right" if is_rtl else "left")
+    .replace("__LS_TIGHT__", "0" if is_rtl else "-0.02em")
+    .replace("__LS_WIDE__", "0" if is_rtl else "0.08em")
+)
+st.markdown(css, unsafe_allow_html=True)
 
 brand_slot = st.sidebar.empty()
 
@@ -743,15 +777,8 @@ brand_slot.markdown(
     unsafe_allow_html=True,
 )
 
-# --- TEST 5: Excel Path & Sources ---
-try:
-    excel_file = get_excel_path_for_lang(lang)
-    sources_list = load_sources()
-    st.write("STEP 5: Excel path & sources loaded:", {"excel_file": excel_file, "exists": os.path.exists(excel_file), "sources_count": len(sources_list)})
-except Exception as path_err:
-    st.error("STEP 5 FAILED: Excel path / sources error")
-    st.exception(path_err)
-    st.stop()
+excel_file = get_excel_path_for_lang(lang)
+sources_list = load_sources()
 
 pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills"])
 st.markdown(
@@ -843,21 +870,9 @@ with st.sidebar:
 
     run_clicked = st.button(t["run_btn"], type="primary", use_container_width=True)
 
-st.write("STEP 6: Sidebar rendered successfully")
-
 final_niche = st.session_state.open_search_query.strip()
 
-# --- TEST 7: Run Agent ---
 if run_clicked:
-    st.write("STEP 7A: Run button clicked", {
-        "niche": final_niche,
-        "location": location,
-        "active_sources_count": len(active_sources),
-        "date_from": str(date_from),
-        "date_to": str(date_to),
-        "use_website": use_website,
-        "use_maps": use_maps,
-    })
     if not active_sources:
         st.error(t["no_src_err"])
     elif not final_niche:
@@ -882,7 +897,6 @@ if run_clicked:
                 )
                 new_cnt = len(new_df) if new_df is not None else 0
                 tot_cnt = len(combined_df) if combined_df is not None else 0
-                st.write("STEP 7B: run_lead_generation finished", {"new_cnt": new_cnt, "tot_cnt": tot_cnt})
 
                 if send_email_opt and valid_recipients and os.path.exists(excel_file):
                     sent = dispatch_custom_email(
@@ -913,7 +927,7 @@ if run_clicked:
                 st.error(t["excel_locked"])
             except Exception as e:
                 status.update(state="error")
-                st.error("STEP 7 FAILED: Exception during run_lead_generation")
+                st.error("حدث خطأ أثناء تشغيل وكيل الفرص:")
                 st.exception(e)
                 st.code(traceback.format_exc())
 
@@ -1007,7 +1021,7 @@ if os.path.exists(excel_file):
                         save_sources(sources_list)
                         st.rerun()
     except Exception as e:
-        st.error("STEP 8 FAILED: Excel read / UI error")
+        st.error("تعذر قراءة ملف Excel أو عرض النتائج:")
         st.exception(e)
         st.code(traceback.format_exc())
 else:
@@ -1038,5 +1052,3 @@ else:
                     save_sources(sources_list)
                     st.success(t["src_saved"])
                     st.rerun()
-
-st.write("STEP 9: Reached end of script")
