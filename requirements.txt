@@ -6,3 +6,4 @@ crewai
 pydantic
 requests
 beautifulsoup4
+crewai[google-genai]
