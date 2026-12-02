@@ -5,6 +5,17 @@ import os
 import re
 import pandas as pd
 import streamlit as st
+st.set_page_config(page_title="Leads Agent", layout="wide")
+st.success("TEST OK: النسخة الجديدة من app.py تعمل فعلاً")
+
+try:
+    from main import run_lead_generation, get_excel_path_for_lang
+    import email_notifier
+    st.info("TEST OK: تم استيراد main و email_notifier بنجاح")
+except Exception as e:
+    st.error("TEST FAIL: فشل استيراد الملفات:")
+    st.exception(e)
+    st.stop()
 from main import run_lead_generation, get_excel_path_for_lang
 import email_notifier
 
