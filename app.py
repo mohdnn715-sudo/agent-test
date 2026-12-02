@@ -15,6 +15,7 @@ import email_notifier
 #   backgroundColor = "#fdf2f8"
 #   secondaryBackgroundColor = "#fbe1ec"
 #   textColor = "#2b1a25"
+# هذا يضبط لون الـ checkbox والجداول ويثبّت الوضع الفاتح حتى لو جهازك على الوضع الداكن.
 
 SOURCES_FILE = "custom_sources.json"
 
@@ -82,7 +83,7 @@ UI_TEXT = {
         "recipients_count": "عدد المستلمين المعتمدين: {count}",
         "invalid_email_err": "تحقق من صيغة البريد الإلكتروني؛ يوجد إيميل غير صحيح أو لا يوجد بريد صالح.",
         "email_sent_ok": "تم إرسال التقرير إلى {count} بريد إلكتروني: {emails}",
-        "email_sent_warn": "تعذر إرسال البريد الإلكتروني؛ تحقق من إعدادات EMAIL_SENDER و EMAIL_APP_PASSWORD في ملف .env أو Secrets.",
+        "email_sent_warn": "تعذر إرسال البريد الإلكتروني؛ تحقق من إعدادات EMAIL_SENDER و EMAIL_APP_PASSWORD في ملف .env.",
         "run_btn": "تشغيل وكيل الفرص",
         "add_src_tab": "إدارة وإضافة المصادر",
         "new_src_name": "اسم المصدر الجديد",
@@ -140,7 +141,7 @@ UI_TEXT = {
         "recipients_count": "Valid recipients: {count}",
         "invalid_email_err": "Please check email formatting; one or more addresses are invalid or missing.",
         "email_sent_ok": "Report sent to {count} email(s): {emails}",
-        "email_sent_warn": "Could not send email; check EMAIL_SENDER and EMAIL_APP_PASSWORD in .env or Secrets.",
+        "email_sent_warn": "Could not send email; check EMAIL_SENDER and EMAIL_APP_PASSWORD in .env.",
         "run_btn": "Run Leads Agent",
         "add_src_tab": "Manage & Add Sources",
         "new_src_name": "New Source Name",
@@ -206,7 +207,7 @@ def empty_state(title: str, sub: str) -> str:
 
 def parse_emails(raw_emails: str) -> tuple[list[str], list[str]]:
     raw_items = [p.strip() for p in re.split(r"[,،;\n]+", raw_emails or "") if p.strip()]
-    pattern = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+\$")
+    pattern = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     valid: list[str] = []
     invalid: list[str] = []
     for item in raw_items:
@@ -280,9 +281,31 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+brand_slot = st.sidebar.empty()
+
+lang_choice = st.sidebar.radio(
+    "Language / اللغة",
+    options=["العربية", "English"],
+    index=0 if st.session_state.ui_lang == "ar" else 1,
+    horizontal=True,
+)
+prev_lang = st.session_state.ui_lang
+new_lang = "ar" if lang_choice == "العربية" else "en"
+if new_lang != prev_lang:
+    st.session_state.ui_lang = new_lang
+    if new_lang == "en" and st.session_state.open_search_query == "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية":
+        st.session_state.open_search_query = "fuel stations auto service centers automated car wash"
+    elif new_lang == "ar" and st.session_state.open_search_query == "fuel stations auto service centers automated car wash":
+        st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
+
 lang = st.session_state.ui_lang
 t = UI_TEXT[lang]
 is_rtl = lang == "ar"
+brand_slot.markdown(
+    f'<div class="brand"><div class="brand-mark"></div><div class="brand-name">{BRAND_NAME[lang]}</div></div>',
+    unsafe_allow_html=True,
+)
+excel_file = get_excel_path_for_lang(lang)
 
 BASE_CSS = """
 <style>
@@ -290,7 +313,6 @@ BASE_CSS = """
 
 :root {
   --bg: #fdf2f8;
-  --sidebar-bg: #fdf2f8;
   --surface: #ffffff;
   --surface-2: #fbe1ec;
   --border: #f3cfe0;
@@ -342,103 +364,43 @@ html, body, .stApp {
 }
 
 .block-container {
-  padding-top: 2.2rem !important;
+  padding-top: 2.4rem !important;
   padding-bottom: 4rem !important;
   max-width: 1360px;
 }
-
-/* إخفاء شريط الأدوات وأيقونات GitHub / Share قدر الإمكان */
-header[data-testid="stHeader"] {
-  background: transparent !important;
-}
-[data-testid="stToolbar"],
-[data-testid="stAppToolbar"],
-[data-testid="stHeaderActionElements"],
-[data-testid="stDeployButton"],
-[data-testid="stMainMenu"],
-.stDeployButton,
-#MainMenu,
-footer,
-.hero h1 a {
-  display: none !important;
-  visibility: hidden !important;
-}
+header[data-testid="stHeader"] { background: transparent; }
+#MainMenu, footer, .stDeployButton,
+[data-testid="stAppDeployButton"], [data-testid="stMainMenu"] { display: none !important; }
+[data-testid="stHeaderActionElements"], .hero h1 a { display: none !important; }
 
 .stApp h1, .stApp h2, .stApp h3, .stApp h4, .hero h1, .hero p {
   font-family: __FONT__ !important;
 }
 
-/* العمود الجانبي: لون واحد ثابت ومنع تداخل النصوص عند التصغير */
 section[data-testid="stSidebar"] {
-  background-color: var(--sidebar-bg) !important;
-  background-image: none !important;
-  border-inline-end: 1px solid var(--border) !important;
-  overflow-x: hidden !important;
+  background: #fdf2f8 !important;
+  border-inline-end: 1px solid var(--border);
 }
-section[data-testid="stSidebar"] > div,
-section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {
-  background: transparent !important;
-  gap: 0.75rem;
-  min-width: 0 !important;
-}
-section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"] {
-  flex-wrap: wrap !important;
-  gap: 0.5rem !important;
-}
-section[data-testid="stSidebar"] [data-testid="column"] {
-  min-width: 0 !important;
-  flex: 1 1 auto !important;
-}
-section[data-testid="stSidebar"] :where(p, label, span, div) {
-  min-width: 0 !important;
-  overflow-wrap: anywhere !important;
-  word-break: break-word !important;
-}
-section[data-testid="stSidebar"] .stRadio > div {
-  flex-wrap: wrap !important;
-  gap: 6px !important;
-}
-section[data-testid="stSidebar"] .stRadio label,
-section[data-testid="stSidebar"] .stCheckbox label {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  padding: 6px 10px !important;
-  border-radius: 10px !important;
-  background: transparent !important;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease !important;
-  width: 100% !important;
-}
-section[data-testid="stSidebar"] .stRadio > div[role="radiogroup"] label {
-  width: auto !important;
-}
-section[data-testid="stSidebar"] .stRadio label:hover,
-section[data-testid="stSidebar"] .stCheckbox label:hover {
-  background-color: var(--primary-100) !important;
-}
-section[data-testid="stSidebar"] .stRadio label:hover *,
-section[data-testid="stSidebar"] .stCheckbox label:hover * {
-  color: var(--primary-700) !important;
-}
-
-.brand { display: flex; align-items: center; gap: 11px; padding: 4px 0 14px; }
+section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] { gap: 0.8rem; }
+.brand { display: flex; align-items: center; gap: 11px; padding: 4px 0 16px; }
 .brand-mark {
   flex: none; display: block;
   width: 36px; height: 36px; border-radius: 8px;
   background: var(--primary);
 }
 .brand-name { font-weight: 800; font-size: 1.15rem; letter-spacing: var(--ls-tight); color: var(--primary-700); }
-.side-title { font-weight: 800; font-size: 1.12rem; margin: 4px 0 2px; color: var(--text); }
+.side-title { font-weight: 800; font-size: 1.12rem; margin: 6px 0 2px; color: var(--text); }
 .side-label {
   display: flex; align-items: center; gap: 8px;
-  font-size: 0.76rem; font-weight: 700; letter-spacing: var(--ls-wide);
-  text-transform: uppercase; color: var(--primary-700) !important; margin: 6px 0 2px;
+  font-size: 0.74rem; font-weight: 700; letter-spacing: var(--ls-wide);
+  text-transform: uppercase; color: var(--primary-700) !important; margin: 8px 0 2px;
 }
 .side-label::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
 section[data-testid="stSidebar"] .stButton > button[kind^="primary"],
 section[data-testid="stSidebar"] .stButton > button[data-testid^="stBaseButton-primary"] {
   min-height: 50px; font-size: 1.02rem; margin-top: 6px;
 }
+
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-align: __ALIGN__ !important; }
 .side-title { display: block; width: 100%; text-align: __ALIGN__ !important; }
 
@@ -447,6 +409,7 @@ section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-alig
   background: var(--primary);
   border: none; border-radius: var(--radius-lg);
   padding: 36px 40px 32px; margin-bottom: 22px;
+  box-shadow: none;
 }
 .eyebrow {
   position: relative; display: inline-flex; align-items: center; gap: 8px;
@@ -489,6 +452,7 @@ section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-alig
   display: grid; place-items: center;
   background: var(--primary);
   color: #ffffff;
+  box-shadow: none;
 }
 .kpi-icon svg { width: 21px; height: 21px; }
 .kpi-label { font-size: 0.8rem; font-weight: 600; color: var(--muted) !important; margin-bottom: 3px; }
@@ -539,6 +503,7 @@ section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-alig
 .stDownloadButton > button {
   background: var(--primary); color: #ffffff;
   border: 1px solid var(--primary);
+  box-shadow: none;
 }
 .stButton > button[kind^="primary"]:hover,
 .stButton > button[data-testid^="stBaseButton-primary"]:hover,
@@ -547,6 +512,7 @@ section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-alig
 .stDownloadButton > button:hover {
   background: var(--primary-800); color: #ffffff;
   border-color: var(--primary-800); transform: translateY(-1px);
+  box-shadow: none;
 }
 
 div[data-baseweb="input"],
@@ -587,12 +553,14 @@ label[data-baseweb="radio"]:has(input:checked) > div:first-child {
   background-color: var(--primary) !important; border-color: var(--primary) !important;
 }
 
-div[data-baseweb="popover"] { font-family: __FONT__; }
+div[data-baseweb="popover"] {
+  font-family: __FONT__;
+}
 div[data-baseweb="popover"] > div {
   border: 1px solid var(--border); border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
-div[data-baseweb="popover"] li[role="option"] { margin: 2px 6px; border-radius: 10px !important; }
+div[data-baseweb="popover"] li[role="option"] { border-radius: 8px; margin: 2px 6px; border-radius: 10px !important; }
 div[data-baseweb="popover"] li[aria-selected="true"] {
   background-color: var(--primary-100) !important; color: var(--primary-700) !important;
 }
@@ -662,6 +630,7 @@ div[data-testid="stForm"] {
   width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 18px;
   display: grid; place-items: center;
   background: var(--primary); color: #ffffff;
+  box-shadow: none;
 }
 .empty-icon svg { width: 26px; height: 26px; }
 .empty-title { font-weight: 700; font-size: 1.08rem; margin-bottom: 6px; color: var(--text) !important; }
@@ -702,31 +671,258 @@ css = (
 )
 st.markdown(css, unsafe_allow_html=True)
 
-brand_slot = st.sidebar.empty()
-
-lang_choice = st.sidebar.radio(
-    "Language / اللغة",
-    options=["العربية", "English"],
-    index=0 if st.session_state.ui_lang == "ar" else 1,
-    horizontal=True,
-)
-prev_lang = st.session_state.ui_lang
-new_lang = "ar" if lang_choice == "العربية" else "en"
-if new_lang != prev_lang:
-    st.session_state.ui_lang = new_lang
-    if new_lang == "en" and st.session_state.open_search_query == "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية":
-        st.session_state.open_search_query = "fuel stations auto service centers automated car wash"
-    elif new_lang == "ar" and st.session_state.open_search_query == "fuel stations auto service centers automated car wash":
-        st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
-    st.rerun()
-
-lang = st.session_state.ui_lang
-t = UI_TEXT[lang]
-is_rtl = lang == "ar"
-brand_slot.markdown(
-    f'<div class="brand"><div class="brand-mark"></div><div class="brand-name">{BRAND_NAME[lang]}</div></div>',
+pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills"])
+st.markdown(
+    f'<div class="hero"><span class="eyebrow">{html.escape(t["eyebrow"])}</span>'
+    f'<h1>{html.escape(t["hero_title"])}</h1><p>{html.escape(t["hero_sub"])}</p>'
+    f'<div class="pills">{pills_html}</div></div>',
     unsafe_allow_html=True,
 )
-excel_file = get_excel_path_for_lang(lang)
 
-pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills"])
+sources_list = load_sources()
+
+with st.sidebar:
+    st.markdown(f'<div class="side-title">{html.escape(t["sidebar_title"])}</div>', unsafe_allow_html=True)
+
+    st.markdown(f'<div class="side-label">{html.escape(t["sources_sec"])}</div>', unsafe_allow_html=True)
+    active_sources = []
+    for idx, src in enumerate(sources_list):
+        src_title = src.get("name_ar") if lang == "ar" else src.get("name_en", src.get("name_ar"))
+        checked = st.checkbox(
+            src_title,
+            value=bool(src.get("enabled", True)),
+            key=f"src_chk_{src.get('id', idx)}_{lang}",
+        )
+        src["enabled"] = checked
+        if checked:
+            active_sources.append(src)
+
+    st.divider()
+
+    st.markdown(f'<div class="side-label">{html.escape(t["search_sec"])}</div>', unsafe_allow_html=True)
+    st.session_state.open_search_query = st.text_area(
+        t["open_query_lbl"],
+        value=st.session_state.open_search_query,
+        placeholder=t["open_query_ph"],
+        height=92,
+    )
+
+    quick_keywords = (
+        ["محطات وقود", "مراكز صيانة", "مغاسل سيارات", "شواحن كهربائية", "مقاولات"]
+        if lang == "ar"
+        else ["fuel stations", "auto repair", "car wash", "EV charging", "contracting"]
+    )
+    q_col1, q_col2 = st.columns([2.2, 1])
+    chosen_quick = q_col1.selectbox(
+        t["quick_add_lbl"],
+        options=quick_keywords,
+        label_visibility="collapsed",
+    )
+    if q_col2.button(t["quick_add_btn"], use_container_width=True):
+        current_q = st.session_state.open_search_query.strip()
+        st.session_state.open_search_query = f"{current_q} {chosen_quick}".strip() if current_q else chosen_quick
+        st.rerun()
+
+    location = st.text_input(
+        t["location_lbl"],
+        value="السعودية" if lang == "ar" else "Saudi Arabia",
+        placeholder=t["location_ph"],
+    )
+
+    today = date.today()
+    d_col1, d_col2 = st.columns(2)
+    date_from = d_col1.date_input(
+        t["date_from_lbl"],
+        value=today - timedelta(days=30),
+        max_value=today,
+    )
+    date_to = d_col2.date_input(
+        t["date_to_lbl"],
+        value=today,
+        min_value=date_from,
+        max_value=today,
+    )
+
+    st.divider()
+
+    st.markdown(f'<div class="side-label">{html.escape(t["enrich_sec"])}</div>', unsafe_allow_html=True)
+    use_website = st.checkbox(t["use_web"], value=True)
+    use_maps = st.checkbox(t["use_maps"], value=True)
+    send_email_opt = st.checkbox(t["send_mail"], value=False)
+    valid_recipients: list[str] = []
+    invalid_recipients: list[str] = []
+    if send_email_opt:
+        st.session_state.recipient_email_input = st.text_input(
+            t["recipient_email_lbl"],
+            value=st.session_state.recipient_email_input,
+            placeholder=t["recipient_email_ph"],
+        )
+        valid_recipients, invalid_recipients = parse_emails(st.session_state.recipient_email_input)
+        if valid_recipients:
+            st.caption(t["recipients_count"].format(count=len(valid_recipients)))
+
+    run_clicked = st.button(t["run_btn"], type="primary", use_container_width=True)
+
+final_niche = st.session_state.open_search_query.strip()
+
+if run_clicked:
+    if not active_sources:
+        st.error(t["no_src_err"])
+    elif not final_niche:
+        st.error(t["no_query_err"])
+    elif send_email_opt and (invalid_recipients or not valid_recipients):
+        st.error(t["invalid_email_err"])
+    else:
+        save_sources(sources_list)
+        target_loc = location.strip() or ("السعودية" if lang == "ar" else "Saudi Arabia")
+        with st.status(t["running"], expanded=True) as status:
+            try:
+                new_df, combined_df = run_lead_generation(
+                    niche=final_niche,
+                    location=target_loc,
+                    excel_path=excel_file,
+                    selected_sources=[
+                        (s.get("name_ar") if lang == "ar" else s.get("name_en", s.get("name_ar")))
+                        for s in active_sources
+                    ],
+                    active_sources=active_sources,
+                    date_from=date_from,
+                    date_to=date_to,
+                    language=lang,
+                    use_website_scraper=use_website,
+                    use_google_maps=use_maps,
+                    send_email=False,
+                )
+                if send_email_opt and valid_recipients and os.path.exists(excel_file):
+                    sent_ok = dispatch_custom_email(
+                        excel_path=excel_file,
+                        recipients=valid_recipients,
+                        niche=final_niche,
+                        location=target_loc,
+                        lang=lang,
+                        new_count=len(new_df),
+                        total_count=len(combined_df),
+                    )
+                    if sent_ok:
+                        st.success(
+                            t["email_sent_ok"].format(
+                                count=len(valid_recipients),
+                                emails=", ".join(valid_recipients),
+                            )
+                        )
+                    else:
+                        st.warning(t["email_sent_warn"])
+                if new_df.empty:
+                    status.update(label=t["no_new"], state="complete")
+                    st.info(t["no_new"])
+                else:
+                    msg = t["done_new"].format(n=len(new_df), tot=len(combined_df))
+                    status.update(label=msg, state="complete")
+                    st.success(msg)
+            except PermissionError:
+                status.update(label=t["excel_locked"], state="error")
+                st.error(t["excel_locked"])
+            except Exception as e:
+                status.update(label="Error", state="error")
+                st.error(str(e))
+
+sheet_names = []
+main_df = pd.DataFrame()
+if os.path.exists(excel_file):
+    try:
+        xl = pd.ExcelFile(excel_file)
+        sheet_names = xl.sheet_names
+        if "All_Leads" in sheet_names:
+            main_df = pd.read_excel(excel_file, sheet_name="All_Leads")
+    except Exception:
+        pass
+
+k1, k2, k3, k4 = st.columns([1, 1, 1, 1.45])
+k1.markdown(kpi_card("leads", t["m_total"], len(main_df)), unsafe_allow_html=True)
+k2.markdown(kpi_card("companies", t["m_companies"], max(0, len(sheet_names) - 1)), unsafe_allow_html=True)
+k3.markdown(kpi_card("sources", t["m_sources"], len(active_sources)), unsafe_allow_html=True)
+k4.markdown(
+    kpi_card(
+        "calendar",
+        t["m_range"],
+        f"{date_from.strftime('%Y-%m-%d')} -> {date_to.strftime('%Y-%m-%d')}",
+        small=True,
+    ),
+    unsafe_allow_html=True,
+)
+
+if os.path.exists(excel_file):
+    st.write("")
+    with open(excel_file, "rb") as f:
+        st.download_button(
+            label=t["download_btn"],
+            data=f,
+            file_name=os.path.basename(excel_file),
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+st.markdown(f'<div class="section-head"><div class="section-title">{html.escape(t["results_title"])}</div></div>', unsafe_allow_html=True)
+
+tab1, tab2, tab3 = st.tabs([t["tab_all"], t["tab_company"], t["add_src_tab"]])
+
+with tab1:
+    if not main_df.empty:
+        st.dataframe(main_df, use_container_width=True, height=440)
+    else:
+        st.markdown(empty_state(t["empty_title"], t["no_excel"]), unsafe_allow_html=True)
+
+with tab2:
+    comp_sheets = [s for s in sheet_names if s != "All_Leads"]
+    if comp_sheets:
+        selected_comp = st.selectbox(t["select_comp"], comp_sheets)
+        comp_df = pd.read_excel(excel_file, sheet_name=selected_comp)
+        st.dataframe(comp_df, use_container_width=True, height=420)
+    else:
+        st.markdown(empty_state(t["empty_title"], t["no_excel"]), unsafe_allow_html=True)
+
+with tab3:
+    st.markdown(f'<div class="section-head sub-head"><div class="section-title sm">{html.escape(t["add_new_source"])}</div></div>', unsafe_allow_html=True)
+    with st.form("add_custom_source_form", clear_on_submit=True):
+        c1, c2 = st.columns(2)
+        new_name = c1.text_input(t["new_src_name"], placeholder=t["new_src_name_ph"])
+        new_site = c2.text_input(t["new_src_site"], placeholder=t["new_src_site_ph"])
+        new_kw = st.text_input(t["new_src_kw"], placeholder=t["new_src_kw_ph"])
+        submitted = st.form_submit_button(t["save_src_btn"], type="primary")
+
+        if submitted:
+            if not new_name.strip():
+                st.error(t["src_name_err"])
+            else:
+                slug = re.sub(r"[^a-zA-Z0-9_]+", "_", new_name.strip().lower()).strip("_") or f"src_{len(sources_list)+1}"
+                clean_site = new_site.strip()
+                if clean_site and not clean_site.startswith("site:") and not clean_site.startswith("("):
+                    clean_site = f"site:{clean_site.replace('https://', '').replace('http://', '').split('/')[0]}"
+                sources_list.append(
+                    {
+                        "id": f"{slug}_{len(sources_list)+1}",
+                        "name_ar": new_name.strip(),
+                        "name_en": new_name.strip(),
+                        "site_filter": clean_site,
+                        "keywords_ar": new_kw.strip(),
+                        "keywords_en": new_kw.strip(),
+                        "enabled": True,
+                    }
+                )
+                save_sources(sources_list)
+                st.success(t["src_saved"])
+                st.rerun()
+
+    st.markdown(f'<div class="section-head sub-head"><div class="section-title sm">{html.escape(t["current_sources"])}</div></div>', unsafe_allow_html=True)
+    for i, src in enumerate(list(sources_list)):
+        col_a, col_b = st.columns([6, 1])
+        label_disp = src.get("name_ar") if lang == "ar" else src.get("name_en", src.get("name_ar"))
+        site_disp = src.get("site_filter") or ("Open Web" if lang == "en" else "بحث مفتوح")
+        col_a.markdown(
+            f'<div class="src-row"><span class="src-name">{html.escape(str(label_disp))}</span>'
+            f'<span class="chip">{html.escape(str(site_disp))}</span></div>',
+            unsafe_allow_html=True,
+        )
+        if len(sources_list) > 1 and col_b.button(t["delete_src"], key=f"del_src_{i}", use_container_width=True):
+            sources_list.pop(i)
+            save_sources(sources_list)
+            st.rerun()
