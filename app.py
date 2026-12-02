@@ -11,7 +11,7 @@ st.set_page_config(
     page_title="وكيل الفرص • Leads Agent",
     page_icon="✦",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 SOURCES_FILE = "custom_sources.json"
@@ -60,7 +60,9 @@ UI_TEXT = {
         "eyebrow": "وكيل الفرص • ذكاء الأعمال B2B",
         "hero_title": "اعثر على الفرص والمشاريع وبيانات الشركات بذكاء وسرعة",
         "hero_sub": "مساحة عمل مفتوحة البحث مع وكيل الفرص لاستكشاف المشاريع والمناقصات، فحص مواقع الشركات واستخراج الجوالات والإيميلات، ورصد الفروع عبر خرائط جوجل وتصديرها إلى Excel.",
-        "sidebar_title": "إعدادات البحث",
+        "menu_btn": "☰  تخصيص البحث",
+        "close_menu_btn": "✕  إغلاق التخصيص",
+        "sidebar_title": "تخصيص إعدادات البحث",
         "sources_sec": "المصادر المستهدفة",
         "search_sec": "معايير البحث المفتوحة",
         "open_query_lbl": "عبارة البحث والقطاعات (اكتب بحرية)",
@@ -107,7 +109,7 @@ UI_TEXT = {
         "done_new": "تم استخراج {n} فرصة جديدة. الإجمالي الحالي: {tot}",
         "no_new": "لم يتم العثور على فرص جديدة مطابقة لمعايير البحث والتاريخ المحددة.",
         "excel_locked": "يرجى إغلاق ملف Excel المفتوح في برنامج Excel ثم إعادة المحاولة.",
-        "no_excel": "لا توجد بيانات محفوظة لهذه اللغة بعد. حدد معاييرك وشغّل وكيل الفرص.",
+        "no_excel": "لا توجد بيانات محفوظة لهذه اللغة بعد. اضغط زر ☰ لتخصيص البحث وشغّل وكيل الفرص.",
         "results_title": "النتائج",
         "empty_title": "لا توجد نتائج بعد",
         "add_new_source": "إضافة مصدر جديد",
@@ -118,7 +120,9 @@ UI_TEXT = {
         "eyebrow": "LEADS AGENT • B2B INTELLIGENCE",
         "hero_title": "Discover projects, leads, and verified company contacts faster",
         "hero_sub": "An open-ended workspace powered by Leads Agent to find opportunities, scrape company websites for phones & emails, map branches via Google Maps, and export to Excel.",
-        "sidebar_title": "Search Settings",
+        "menu_btn": "☰  Customize Search",
+        "close_menu_btn": "✕  Close Settings",
+        "sidebar_title": "Customize Search Settings",
         "sources_sec": "Target Sources",
         "search_sec": "Open Search Criteria",
         "open_query_lbl": "Search Query & Sectors (Free Text)",
@@ -165,7 +169,7 @@ UI_TEXT = {
         "done_new": "Extracted {n} new leads. Total recorded: {tot}",
         "no_new": "No new leads matched your open search query and date range.",
         "excel_locked": "Please close the open Excel file in Excel and try again.",
-        "no_excel": "No Excel dataset exists for this language yet. Configure your search and run Leads Agent.",
+        "no_excel": "No Excel dataset exists for this language yet. Tap ☰ to customize search and run Leads Agent.",
         "results_title": "Results",
         "empty_title": "No results yet",
         "add_new_source": "Add a new source",
@@ -264,12 +268,34 @@ def save_sources(sources: list[dict]) -> None:
         json.dump(sources, f, ensure_ascii=False, indent=2)
 
 
+try:
+    from main import run_lead_generation, get_excel_path_for_lang
+    import email_notifier
+except Exception as imp_err:
+    st.error("تعذر تحميل وحدات التشغيل الأساسية (main / email_notifier).")
+    st.exception(imp_err)
+    st.stop()
+
 if "ui_lang" not in st.session_state:
     st.session_state.ui_lang = "ar"
 if "open_search_query" not in st.session_state:
     st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
 if "recipient_email_input" not in st.session_state:
     st.session_state.recipient_email_input = ""
+if "menu_open" not in st.session_state:
+    st.session_state.menu_open = False
+if "location_val" not in st.session_state:
+    st.session_state.location_val = "السعودية"
+if "date_from_val" not in st.session_state:
+    st.session_state.date_from_val = date.today() - timedelta(days=30)
+if "date_to_val" not in st.session_state:
+    st.session_state.date_to_val = date.today()
+if "use_website_val" not in st.session_state:
+    st.session_state.use_website_val = True
+if "use_maps_val" not in st.session_state:
+    st.session_state.use_maps_val = True
+if "send_email_val" not in st.session_state:
+    st.session_state.send_email_val = False
 
 lang = st.session_state.ui_lang
 t = UI_TEXT[lang]
@@ -281,7 +307,6 @@ BASE_CSS = """
 
 :root {
   --bg: #fdf2f8;
-  --sidebar-bg: #fdf2f8;
   --surface: #ffffff;
   --surface-2: #fbe1ec;
   --border: #f3cfe0;
@@ -313,7 +338,7 @@ html, body, .stApp {
   font-family: __FONT__;
   background-color: var(--bg) !important;
   max-width: 100vw !important;
-  overflow-x: clip !important;
+  overflow-x: hidden !important;
 }
 .stApp {
   background: var(--bg) !important;
@@ -336,44 +361,16 @@ html, body, .stApp {
 }
 
 .block-container {
-  padding-top: 3.2rem !important;
+  padding-top: 1.2rem !important;
   padding-bottom: 4rem !important;
-  max-width: 1360px;
+  max-width: 1200px;
 }
 
-/* Keep header & sidebar toggle visible and accessible on desktop & mobile */
-header[data-testid="stHeader"] {
-  background: rgba(253, 242, 248, 0.92) !important;
-  backdrop-filter: blur(8px);
-  z-index: 999990 !important;
-  pointer-events: auto !important;
-}
+/* Hide Streamlit sidebar & top chrome completely in favor of custom theme hamburger drawer */
+section[data-testid="stSidebar"],
 [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"],
-button[kind="header"],
-button[data-testid="baseButton-header"],
-button[data-testid="stBaseButton-header"] {
-  display: inline-flex !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  background-color: #ffffff !important;
-  color: var(--primary-700) !important;
-  border: 1px solid var(--border-strong) !important;
-  border-radius: 10px !important;
-  box-shadow: var(--shadow-sm) !important;
-  z-index: 999999 !important;
-}
-[data-testid="stSidebarCollapsedControl"] svg,
-[data-testid="collapsedControl"] svg,
-button[kind="header"] svg,
-button[data-testid="baseButton-header"] svg,
-button[data-testid="stBaseButton-header"] svg {
-  fill: var(--primary-700) !important;
-  color: var(--primary-700) !important;
-}
-
-/* Hide only Streamlit deploy/main menu clutter without hiding sidebar controls */
+header[data-testid="stHeader"],
 [data-testid="stDeployButton"],
 [data-testid="stMainMenu"],
 .stDeployButton,
@@ -388,105 +385,67 @@ footer,
   font-family: __FONT__ !important;
 }
 
-section[data-testid="stSidebar"] {
-  background-color: var(--sidebar-bg) !important;
-  background-image: none !important;
-  border-inline-end: 1px solid var(--border) !important;
-  overflow-x: hidden !important;
-  z-index: 999995 !important;
+/* Top Navbar Bar with Brand & 3-Line Hamburger Button */
+.top-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
 }
-section[data-testid="stSidebar"] > div,
-section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {
-  background: transparent !important;
-  gap: 0.75rem;
-  min-width: 0 !important;
-}
-section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"] {
-  flex-wrap: wrap !important;
-  gap: 0.5rem !important;
-}
-section[data-testid="stSidebar"] [data-testid="column"] {
-  min-width: 0 !important;
-  flex: 1 1 auto !important;
-}
-section[data-testid="stSidebar"] :where(p, label, span, div) {
-  min-width: 0 !important;
-  overflow-wrap: anywhere !important;
-  word-break: break-word !important;
-}
-section[data-testid="stSidebar"] .stRadio > div {
-  flex-wrap: wrap !important;
-  gap: 6px !important;
-}
-section[data-testid="stSidebar"] .stRadio label,
-section[data-testid="stSidebar"] .stCheckbox label {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  padding: 6px 10px !important;
-  border-radius: 10px !important;
-  background: transparent !important;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease !important;
-  width: 100% !important;
-}
-section[data-testid="stSidebar"] .stRadio > div[role="radiogroup"] label {
-  width: auto !important;
-}
-section[data-testid="stSidebar"] .stRadio label:hover,
-section[data-testid="stSidebar"] .stCheckbox label:hover {
-  background-color: var(--primary-100) !important;
-}
-section[data-testid="stSidebar"] .stRadio label:hover *,
-section[data-testid="stSidebar"] .stCheckbox label:hover * {
-  color: var(--primary-700) !important;
-}
-
-.brand { display: flex; align-items: center; gap: 11px; padding: 4px 0 14px; }
+.brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark {
   flex: none; display: block;
-  width: 36px; height: 36px; border-radius: 8px;
+  width: 32px; height: 32px; border-radius: 8px;
   background: var(--primary);
 }
-.brand-name { font-weight: 800; font-size: 1.15rem; letter-spacing: var(--ls-tight); color: var(--primary-700); }
-.side-title { font-weight: 800; font-size: 1.12rem; margin: 4px 0 2px; color: var(--text); }
+.brand-name { font-weight: 800; font-size: 1.12rem; letter-spacing: var(--ls-tight); color: var(--primary-700); }
+
+.drawer-card {
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 20px 20px 24px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-md);
+}
+.side-title { font-weight: 800; font-size: 1.15rem; margin: 0 0 12px; color: var(--primary-700); }
 .side-label {
   display: flex; align-items: center; gap: 8px;
-  font-size: 0.76rem; font-weight: 700; letter-spacing: var(--ls-wide);
-  text-transform: uppercase; color: var(--primary-700) !important; margin: 6px 0 2px;
+  font-size: 0.78rem; font-weight: 700; letter-spacing: var(--ls-wide);
+  text-transform: uppercase; color: var(--primary-700) !important; margin: 12px 0 6px;
 }
 .side-label::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
-section[data-testid="stSidebar"] .stButton > button[kind^="primary"],
-section[data-testid="stSidebar"] .stButton > button[data-testid^="stBaseButton-primary"] {
-  min-height: 50px; font-size: 1.02rem; margin-top: 6px;
-}
-section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-align: __ALIGN__ !important; }
-.side-title { display: block; width: 100%; text-align: __ALIGN__ !important; }
 
 .hero {
   position: relative; overflow: hidden;
   background: var(--primary);
   border: none; border-radius: var(--radius-lg);
-  padding: 36px 40px 32px; margin-bottom: 22px;
+  padding: 32px 36px 28px; margin-bottom: 22px;
 }
 .eyebrow {
   position: relative; display: inline-flex; align-items: center; gap: 8px;
   background: rgba(255, 255, 255, 0.18); color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.38); border-radius: 999px;
   font-size: 0.74rem; font-weight: 700; letter-spacing: var(--ls-wide);
-  padding: 5px 13px; margin-bottom: 16px;
+  padding: 5px 13px; margin-bottom: 14px;
 }
 .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #ffffff; }
 .hero h1 {
   position: relative; margin: 0 0 12px; padding: 0;
-  font-size: 2rem; font-weight: 800; line-height: 1.5;
+  font-size: 1.9rem; font-weight: 800; line-height: 1.5;
   letter-spacing: var(--ls-tight);
   color: #ffffff !important; max-width: 780px;
 }
 .hero p {
-  position: relative; margin: 0; font-size: 1rem; line-height: 1.9;
+  position: relative; margin: 0; font-size: 0.98rem; line-height: 1.85;
   color: rgba(255, 255, 255, 0.93) !important; max-width: 800px;
 }
-.pills { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.pills { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .pill {
   display: inline-flex; align-items: center; gap: 7px;
   background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.38);
@@ -533,23 +492,18 @@ section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { text-alig
 .stButton > button,
 .stDownloadButton > button,
 .stFormSubmitButton > button {
-  min-height: 40px; border-radius: var(--radius-sm); font-weight: 600;
+  min-height: 42px; border-radius: var(--radius-sm); font-weight: 700;
   background: #ffffff; color: var(--primary-700);
   border: 1px solid var(--accent-line); box-shadow: var(--shadow-sm);
   transition: all 0.18s ease;
 }
 .stButton > button p,
 .stDownloadButton > button p,
-.stFormSubmitButton > button p { color: inherit !important; font-weight: 600; }
+.stFormSubmitButton > button p { color: inherit !important; font-weight: 700; }
 .stButton > button:hover,
 .stFormSubmitButton > button:hover {
   background: var(--primary-100); color: var(--primary-700);
   border-color: var(--accent-line); box-shadow: var(--shadow-md);
-}
-.stButton > button:focus-visible,
-.stDownloadButton > button:focus-visible,
-.stFormSubmitButton > button:focus-visible {
-  outline: none; box-shadow: 0 0 0 3px var(--ring);
 }
 
 .stButton > button[kind^="primary"],
@@ -585,17 +539,14 @@ div[data-baseweb="textarea"] textarea {
   border: none !important;
   color: var(--text) !important;
 }
-div[data-baseweb="input"]:hover,
-div[data-baseweb="textarea"]:hover,
-div[data-baseweb="select"] > div:hover { border-color: var(--accent-line) !important; }
 div[data-baseweb="input"]:focus-within,
 div[data-baseweb="textarea"]:focus-within,
 div[data-baseweb="select"] > div:focus-within {
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 3px var(--ring) !important;
 }
-.stApp label p { font-size: 0.86rem; font-weight: 600; color: var(--text-2) !important; }
-div[data-testid="stCheckbox"] label p { font-size: 0.92rem; font-weight: 500; color: var(--text) !important; }
+.stApp label p { font-size: 0.88rem; font-weight: 600; color: var(--text-2) !important; }
+div[data-testid="stCheckbox"] label p { font-size: 0.94rem; font-weight: 500; color: var(--text) !important; }
 
 label[data-baseweb="checkbox"] > span:first-child {
   border-color: var(--border-strong) !important; border-radius: 6px !important;
@@ -605,25 +556,6 @@ label[data-baseweb="checkbox"]:has(input:checked) > span:first-child {
 }
 label[data-baseweb="radio"]:has(input:checked) > div:first-child {
   background-color: var(--primary) !important; border-color: var(--primary) !important;
-}
-
-div[data-baseweb="popover"] { font-family: __FONT__; }
-div[data-baseweb="popover"] > div {
-  border: 1px solid var(--border); border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-}
-div[data-baseweb="popover"] li[role="option"] { margin: 2px 6px; border-radius: 10px !important; }
-div[data-baseweb="popover"] li[aria-selected="true"] {
-  background-color: var(--primary-100) !important; color: var(--primary-700) !important;
-}
-div[data-baseweb="popover"] li[aria-selected="true"] * { color: var(--primary-700) !important; }
-div[data-baseweb="popover"] li[role="option"]:hover,
-div[data-baseweb="popover"] li[role="option"]:hover * {
-  background-color: var(--primary) !important; color: #ffffff !important;
-}
-div[data-baseweb="calendar"] { font-family: __FONT__; }
-div[data-baseweb="calendar"] [aria-selected="true"] {
-  background-color: var(--primary) !important; color: #ffffff !important;
 }
 
 [data-baseweb="tab-list"] {
@@ -638,18 +570,12 @@ button[role="tab"] {
   height: auto !important; padding: 9px 18px !important;
   border: none !important; border-radius: 10px !important;
   background: transparent !important; color: var(--text-2) !important;
-  transition: background-color 0.15s ease !important;
 }
 button[role="tab"] p,
 button[role="tab"] div,
 button[role="tab"] span { color: inherit !important; font-weight: 600; }
 button[role="tab"][aria-selected="true"] {
   background: var(--primary) !important; color: #ffffff !important;
-}
-button[role="tab"]:hover,
-button[role="tab"][aria-selected="true"]:hover {
-  background: var(--primary-700) !important; color: #ffffff !important;
-  border-radius: 10px !important;
 }
 [data-baseweb="tab-panel"] { padding-top: 18px !important; }
 
@@ -658,26 +584,12 @@ div[data-testid="stDataFrame"] {
   overflow: hidden; box-shadow: var(--shadow-sm);
   max-width: 100% !important;
 }
-div[data-testid="stAlert"] { border-radius: var(--radius-sm); }
-div[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) div[data-baseweb="notification"],
-div[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) div[data-baseweb="notification"] {
-  background-color: var(--primary-50) !important; border: 1px solid #fbcfe8 !important;
-}
-div[data-testid="stStatus"], details[data-testid="stExpander"] {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-div[data-testid="stForm"] {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-md); padding: 22px;
-  box-shadow: var(--shadow-sm);
-}
 
 .empty {
   text-align: center;
   background: #ffffff;
   border: 1px dashed #efb0cb; border-radius: var(--radius-lg);
-  padding: 54px 24px;
+  padding: 50px 24px;
 }
 .empty-icon {
   width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 18px;
@@ -693,46 +605,13 @@ div[data-testid="stForm"] {
   min-height: 40px; padding: 6px 14px;
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);
-  transition: border-color 0.18s ease;
 }
-.src-row:hover { border-color: var(--accent-line); }
 .src-name { font-weight: 600; color: var(--text) !important; }
 
 @media (max-width: 768px) {
-  html, body, .stApp, .main, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-    background-color: #fdf2f8 !important;
-    background: #fdf2f8 !important;
-    max-width: 100vw !important;
-    overflow-x: clip !important;
-  }
-  section[data-testid="stSidebar"] {
-    width: 86vw !important;
-    max-width: 340px !important;
-    min-width: 260px !important;
-  }
-  [data-testid="stSidebarCollapsedControl"],
-  [data-testid="collapsedControl"] {
-    position: fixed !important;
-    top: 10px !important;
-    inset-inline-start: 12px !important;
-    display: inline-flex !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    z-index: 999999 !important;
-  }
   .block-container {
-    padding: 3.4rem 0.85rem 3rem !important;
+    padding: 0.85rem 0.85rem 3rem !important;
     max-width: 100% !important;
-    width: 100% !important;
-  }
-  [data-testid="stHorizontalBlock"] {
-    flex-wrap: wrap !important;
-    gap: 0.65rem !important;
-  }
-  [data-testid="column"] {
-    width: 100% !important;
-    flex: 1 1 100% !important;
-    min-width: 0 !important;
   }
   .hero {
     padding: 22px 18px 20px;
@@ -748,11 +627,8 @@ div[data-testid="stForm"] {
   .kpi-value { font-size: 1.32rem; }
   .kpi-value.sm { font-size: 0.86rem; }
   .empty { padding: 34px 16px; border-radius: 18px; }
-  .src-row { flex-wrap: wrap; padding: 10px 12px; }
   [data-baseweb="tab-list"] {
     width: 100% !important;
-    display: flex !important;
-    flex-wrap: nowrap !important;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
   }
@@ -765,25 +641,6 @@ div[data-testid="stForm"] {
 </style>
 """
 
-try:
-    from main import run_lead_generation, get_excel_path_for_lang
-    import email_notifier
-except Exception as imp_err:
-    st.error("تعذر تحميل وحدات التشغيل الأساسية (main / email_notifier).")
-    st.exception(imp_err)
-    st.stop()
-
-if "ui_lang" not in st.session_state:
-    st.session_state.ui_lang = "ar"
-if "open_search_query" not in st.session_state:
-    st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
-if "recipient_email_input" not in st.session_state:
-    st.session_state.recipient_email_input = ""
-
-lang = st.session_state.ui_lang
-t = UI_TEXT[lang]
-is_rtl = lang == "ar"
-
 font_stack = "'Cairo', 'Poppins', sans-serif" if is_rtl else "'Poppins', 'Cairo', sans-serif"
 css = (
     BASE_CSS.replace("__FONT__", font_stack)
@@ -794,48 +651,49 @@ css = (
 )
 st.markdown(css, unsafe_allow_html=True)
 
-brand_slot = st.sidebar.empty()
-
-lang_choice = st.sidebar.radio(
-    "Language / اللغة",
-    options=["العربية", "English"],
-    index=0 if st.session_state.ui_lang == "ar" else 1,
-    horizontal=True,
-)
-prev_lang = st.session_state.ui_lang
-new_lang = "ar" if lang_choice == "العربية" else "en"
-if new_lang != prev_lang:
-    st.session_state.ui_lang = new_lang
-    if new_lang == "en" and st.session_state.open_search_query == "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية":
-        st.session_state.open_search_query = "fuel stations auto service centers automated car wash"
-    elif new_lang == "ar" and st.session_state.open_search_query == "fuel stations auto service centers automated car wash":
-        st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
-    st.rerun()
-
-lang = st.session_state.ui_lang
-t = UI_TEXT[lang]
-is_rtl = lang == "ar"
-brand_slot.markdown(
-    f'<div class="brand"><div class="brand-mark"></div><div class="brand-name">{BRAND_NAME[lang]}</div></div>',
-    unsafe_allow_html=True,
-)
-
-excel_file = get_excel_path_for_lang(lang)
 sources_list = load_sources()
 
-pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills"])
-st.markdown(
-    f'<div class="hero"><span class="eyebrow">{html.escape(t["eyebrow"])}</span>'
-    f'<h1>{html.escape(t["hero_title"])}</h1><p>{html.escape(t["hero_sub"])}</p>'
-    f'<div class="pills">{pills_html}</div></div>',
-    unsafe_allow_html=True,
-)
+# Top Theme Header Bar with Brand & 3-Line Hamburger Button (☰)
+nav_col1, nav_col2 = st.columns([3, 2])
+with nav_col1:
+    st.markdown(
+        f'<div class="brand"><div class="brand-mark"></div><div class="brand-name">{BRAND_NAME[lang]}</div></div>',
+        unsafe_allow_html=True,
+    )
+with nav_col2:
+    toggle_label = t["close_menu_btn"] if st.session_state.menu_open else t["menu_btn"]
+    if st.button(toggle_label, key="hamburger_toggle_btn", use_container_width=True):
+        st.session_state.menu_open = not st.session_state.menu_open
+        st.rerun()
 
-with st.sidebar:
+# Collapsible Search Customization Drawer (opens cleanly when clicking ☰)
+if st.session_state.menu_open:
+    st.markdown('<div class="drawer-card">', unsafe_allow_html=True)
     st.markdown(f'<div class="side-title">{html.escape(t["sidebar_title"])}</div>', unsafe_allow_html=True)
 
+    lang_choice = st.radio(
+        "Language / اللغة",
+        options=["العربية", "English"],
+        index=0 if st.session_state.ui_lang == "ar" else 1,
+        horizontal=True,
+        key="drawer_lang_radio",
+    )
+    new_lang = "ar" if lang_choice == "العربية" else "en"
+    if new_lang != st.session_state.ui_lang:
+        st.session_state.ui_lang = new_lang
+        if new_lang == "en":
+            if st.session_state.open_search_query == "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية":
+                st.session_state.open_search_query = "fuel stations auto service centers automated car wash"
+            if st.session_state.location_val == "السعودية":
+                st.session_state.location_val = "Saudi Arabia"
+        else:
+            if st.session_state.open_search_query == "fuel stations auto service centers automated car wash":
+                st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
+            if st.session_state.location_val == "Saudi Arabia":
+                st.session_state.location_val = "السعودية"
+        st.rerun()
+
     st.markdown(f'<div class="side-label">{html.escape(t["sources_sec"])}</div>', unsafe_allow_html=True)
-    active_sources = []
     for idx, src in enumerate(sources_list):
         src_title = src.get("name_ar") if lang == "ar" else src.get("name_en", src.get("name_ar"))
         checked = st.checkbox(
@@ -844,17 +702,15 @@ with st.sidebar:
             key=f"src_chk_{src.get('id', idx)}_{lang}",
         )
         src["enabled"] = checked
-        if checked:
-            active_sources.append(src)
-
-    st.divider()
+    save_sources(sources_list)
 
     st.markdown(f'<div class="side-label">{html.escape(t["search_sec"])}</div>', unsafe_allow_html=True)
     st.session_state.open_search_query = st.text_area(
         t["open_query_lbl"],
         value=st.session_state.open_search_query,
         placeholder=t["open_query_ph"],
-        height=92,
+        height=90,
+        key="drawer_query_area",
     )
 
     quick_keywords = (
@@ -867,51 +723,74 @@ with st.sidebar:
         t["quick_add_lbl"],
         options=quick_keywords,
         label_visibility="collapsed",
+        key="drawer_quick_sel",
     )
-    if q_col2.button(t["quick_add_btn"], use_container_width=True):
+    if q_col2.button(t["quick_add_btn"], key="drawer_quick_btn", use_container_width=True):
         current_q = st.session_state.open_search_query.strip()
         st.session_state.open_search_query = f"{current_q} {chosen_quick}".strip() if current_q else chosen_quick
         st.rerun()
 
-    location = st.text_input(
+    st.session_state.location_val = st.text_input(
         t["location_lbl"],
-        value="السعودية" if lang == "ar" else "Saudi Arabia",
+        value=st.session_state.location_val,
         placeholder=t["location_ph"],
+        key="drawer_loc_input",
     )
 
     today = date.today()
     d_col1, d_col2 = st.columns(2)
-    date_from = d_col1.date_input(
+    st.session_state.date_from_val = d_col1.date_input(
         t["date_from_lbl"],
-        value=today - timedelta(days=30),
+        value=st.session_state.date_from_val,
         max_value=today,
+        key="drawer_dfrom",
     )
-    date_to = d_col2.date_input(
+    st.session_state.date_to_val = d_col2.date_input(
         t["date_to_lbl"],
-        value=today,
-        min_value=date_from,
+        value=st.session_state.date_to_val,
+        min_value=st.session_state.date_from_val,
         max_value=today,
+        key="drawer_dto",
     )
-
-    st.divider()
 
     st.markdown(f'<div class="side-label">{html.escape(t["enrich_sec"])}</div>', unsafe_allow_html=True)
-    use_website = st.checkbox(t["use_web"], value=True)
-    use_maps = st.checkbox(t["use_maps"], value=True)
-    send_email_opt = st.checkbox(t["send_mail"], value=False)
-    valid_recipients: list[str] = []
-    invalid_recipients: list[str] = []
-    if send_email_opt:
+    st.session_state.use_website_val = st.checkbox(t["use_web"], value=st.session_state.use_website_val, key="drawer_web")
+    st.session_state.use_maps_val = st.checkbox(t["use_maps"], value=st.session_state.use_maps_val, key="drawer_maps")
+    st.session_state.send_email_val = st.checkbox(t["send_mail"], value=st.session_state.send_email_val, key="drawer_mail")
+
+    if st.session_state.send_email_val:
         st.session_state.recipient_email_input = st.text_input(
             t["recipient_email_lbl"],
             value=st.session_state.recipient_email_input,
             placeholder=t["recipient_email_ph"],
+            key="drawer_rec_input",
         )
-        valid_recipients, invalid_recipients = parse_emails(st.session_state.recipient_email_input)
-        if valid_recipients:
-            st.caption(t["recipients_count"].format(count=len(valid_recipients)))
+        v_rec, _ = parse_emails(st.session_state.recipient_email_input)
+        if v_rec:
+            st.caption(t["recipients_count"].format(count=len(v_rec)))
 
-    run_clicked = st.button(t["run_btn"], type="primary", use_container_width=True)
+    run_clicked = st.button(t["run_btn"], type="primary", key="drawer_run_btn", use_container_width=True)
+    st.markdown("</div>", unsafe_allow_html=True)
+else:
+    run_clicked = False
+
+active_sources = [s for s in sources_list if s.get("enabled", True)]
+excel_file = get_excel_path_for_lang(lang)
+date_from = st.session_state.date_from_val
+date_to = st.session_state.date_to_val
+location = st.session_state.location_val
+use_website = st.session_state.use_website_val
+use_maps = st.session_state.use_maps_val
+send_email_opt = st.session_state.send_email_val
+valid_recipients, invalid_recipients = parse_emails(st.session_state.recipient_email_input)
+
+pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills"])
+st.markdown(
+    f'<div class="hero"><span class="eyebrow">{html.escape(t["eyebrow"])}</span>'
+    f'<h1>{html.escape(t["hero_title"])}</h1><p>{html.escape(t["hero_sub"])}</p>'
+    f'<div class="pills">{pills_html}</div></div>',
+    unsafe_allow_html=True,
+)
 
 final_niche = st.session_state.open_search_query.strip()
 
@@ -965,6 +844,7 @@ if run_clicked:
                     status.update(label=t["done_new"].format(n=new_cnt, tot=tot_cnt), state="complete")
                 else:
                     status.update(label=t["no_new"], state="complete")
+                st.session_state.menu_open = False
             except PermissionError:
                 status.update(state="error")
                 st.error(t["excel_locked"])
