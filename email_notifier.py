@@ -39,6 +39,7 @@ def send_leads_email(
     msg.set_content(body)
 
     if excel_path and os.path.exists(excel_path):
+        file_size = os.path.getsize(excel_path)
         with open(excel_path, "rb") as f:
             file_data = f.read()
         msg.add_attachment(
@@ -47,6 +48,9 @@ def send_leads_email(
             subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             filename=os.path.basename(excel_path),
         )
+        print(f"تم إرفاق الملف: {excel_path} ({file_size} بايت)")
+    else:
+        print(f"تنبيه: ملف Excel غير موجود في المسار ({excel_path})، سيتم إرسال النص فقط.")
 
     max_retries = 3
     for attempt in range(1, max_retries + 1):
@@ -55,16 +59,23 @@ def send_leads_email(
                 with smtplib.SMTP_SSL(smtp_server, smtp_port, timeout=30) as server:
                     server.ehlo()
                     server.login(sender, password)
-                    server.send_message(msg)
+                    refused = server.send_message(msg)
             else:
                 with smtplib.SMTP(smtp_server, smtp_port, timeout=30) as server:
                     server.ehlo()
                     server.starttls()
                     server.ehlo()
                     server.login(sender, password)
-                    server.send_message(msg)
+                    refused = server.send_message(msg)
 
-            print(f"تم إرسال تقرير الفرص وملف Excel بنجاح إلى: {', '.join(target_list)}")
+            if refused:
+                print(f"تحذير: تم رفض بعض المستلمين من الخادم: {refused}")
+                return False
+
+            print(
+                f"تم إرسال تقرير الفرص وملف Excel بنجاح إلى: {', '.join(target_list)} "
+                f"| من: {sender} | عبر: {smtp_server}:{smtp_port} | Message-ID: {msg.get('Message-ID')}"
+            )
             return True
 
         except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, TimeoutError) as e:
@@ -77,5 +88,27 @@ def send_leads_email(
         except smtplib.SMTPAuthenticationError as e:
             print(f"خطأ في مصادقة البريد (تحقق من EMAIL_SENDER و EMAIL_APP_PASSWORD في .env): {e}")
             return False
+        except smtplib.SMTPException as e:
+            print(f"خطأ SMTP أثناء الإرسال: {e}")
+            return False
+        except Exception as e:
+            print(f"خطأ غير متوقع أثناء إرسال الإيميل: {type(e).__name__}: {e}")
+            return False
 
     return False
+
+
+if __name__ == "__main__":
+    # اختبار مباشر للتأكد من الإرسال الفعلي
+    test_excel = "test_leads.xlsx"
+    if not os.path.exists(test_excel):
+        with open(test_excel, "wb") as f:
+            f.write(b"PK\x05\x06" + b"\x00" * 18)  # ملف ZIP/XLSX مبدئي بسيط للاختبار فقط
+
+    ok = send_leads_email(
+        excel_path=test_excel,
+        summary_text="رسالة اختبار مباشرة من دالة send_leads_email للتحقق من وصول البريد.",
+        recipients=os.getenv("EMAIL_RECEIVER") or os.getenv("EMAIL_SENDER"),
+        subject="اختبار إرسال تقرير الفرص (Test)",
+    )
+    print("نتيجة الاختبار:", ok)
