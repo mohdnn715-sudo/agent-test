@@ -366,7 +366,6 @@ html, body, .stApp {
   max-width: 1200px;
 }
 
-/* Hide Streamlit sidebar & top chrome completely in favor of custom theme hamburger drawer */
 section[data-testid="stSidebar"],
 [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"],
@@ -385,19 +384,7 @@ footer,
   font-family: __FONT__ !important;
 }
 
-/* Top Navbar Bar with Brand & 3-Line Hamburger Button */
-.top-navbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 10px 16px;
-  margin-bottom: 14px;
-  box-shadow: var(--shadow-sm);
-}
-.brand { display: flex; align-items: center; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .brand-mark {
   flex: none; display: block;
   width: 32px; height: 32px; border-radius: 8px;
@@ -410,7 +397,7 @@ footer,
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: 20px 20px 24px;
-  margin-bottom: 20px;
+  margin: 12px 0 20px;
   box-shadow: var(--shadow-md);
 }
 .side-title { font-weight: 800; font-size: 1.15rem; margin: 0 0 12px; color: var(--primary-700); }
@@ -492,7 +479,7 @@ footer,
 .stButton > button,
 .stDownloadButton > button,
 .stFormSubmitButton > button {
-  min-height: 42px; border-radius: var(--radius-sm); font-weight: 700;
+  min-height: 40px; border-radius: var(--radius-sm); font-weight: 700;
   background: #ffffff; color: var(--primary-700);
   border: 1px solid var(--accent-line); box-shadow: var(--shadow-sm);
   transition: all 0.18s ease;
@@ -504,6 +491,22 @@ footer,
 .stFormSubmitButton > button:hover {
   background: var(--primary-100); color: var(--primary-700);
   border-color: var(--accent-line); box-shadow: var(--shadow-md);
+}
+
+/* Compact theme-colored toggle button aligned to start side (right in AR, left in EN) */
+.stButton > button[key="hamburger_toggle_btn"] {
+  background: var(--primary) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--primary) !important;
+  width: auto !important;
+  min-width: fit-content !important;
+  padding: 6px 16px !important;
+  border-radius: 10px !important;
+}
+.stButton > button[key="hamburger_toggle_btn"]:hover {
+  background: var(--primary-800) !important;
+  border-color: var(--primary-800) !important;
+  color: #ffffff !important;
 }
 
 .stButton > button[kind^="primary"],
@@ -653,18 +656,31 @@ st.markdown(css, unsafe_allow_html=True)
 
 sources_list = load_sources()
 
-# Top Theme Header Bar with Brand & 3-Line Hamburger Button (☰)
-nav_col1, nav_col2 = st.columns([3, 2])
-with nav_col1:
-    st.markdown(
-        f'<div class="brand"><div class="brand-mark"></div><div class="brand-name">{BRAND_NAME[lang]}</div></div>',
-        unsafe_allow_html=True,
-    )
-with nav_col2:
-    toggle_label = t["close_menu_btn"] if st.session_state.menu_open else t["menu_btn"]
-    if st.button(toggle_label, key="hamburger_toggle_btn", use_container_width=True):
-        st.session_state.menu_open = not st.session_state.menu_open
-        st.rerun()
+# Compact 3-line toggle button on start side (Right in AR, Left in EN) + Brand on opposite side
+if is_rtl:
+    c_btn, c_brand = st.columns([1.4, 2.6])
+    with c_btn:
+        toggle_label = t["close_menu_btn"] if st.session_state.menu_open else t["menu_btn"]
+        if st.button(toggle_label, key="hamburger_toggle_btn"):
+            st.session_state.menu_open = not st.session_state.menu_open
+            st.rerun()
+    with c_brand:
+        st.markdown(
+            f'<div class="brand" style="justify-content:flex-end;"><div class="brand-name">{BRAND_NAME[lang]}</div><div class="brand-mark"></div></div>',
+            unsafe_allow_html=True,
+        )
+else:
+    c_btn, c_brand = st.columns([1.4, 2.6])
+    with c_btn:
+        toggle_label = t["close_menu_btn"] if st.session_state.menu_open else t["menu_btn"]
+        if st.button(toggle_label, key="hamburger_toggle_btn"):
+            st.session_state.menu_open = not st.session_state.menu_open
+            st.rerun()
+    with c_brand:
+        st.markdown(
+            f'<div class="brand" style="justify-content:flex-end;"><div class="brand-mark"></div><div class="brand-name">{BRAND_NAME[lang]}</div></div>',
+            unsafe_allow_html=True,
+        )
 
 # Collapsible Search Customization Drawer (opens cleanly when clicking ☰)
 if st.session_state.menu_open:
