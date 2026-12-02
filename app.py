@@ -729,4 +729,4 @@ brand_slot.markdown(
 )
 excel_file = get_excel_path_for_lang(lang)
 
-pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills
+pills_html = "".join(f'<span class="pill">{html.escape(p)}</span>' for p in t["pills"])
