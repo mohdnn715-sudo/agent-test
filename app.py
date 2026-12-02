@@ -282,4 +282,4 @@ st.set_page_config(
 
 lang = st.session_state.ui_lang
 t = UI_TEXT[lang]
-is_rtl = lang ==
+is_rtl = lang == "ar"
