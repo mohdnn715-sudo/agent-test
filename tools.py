@@ -35,6 +35,19 @@ CONTACT_KEYWORDS = (
 )
 
 
+def _get_secret(name: str) -> str:
+    val = os.getenv(name)
+    if val and str(val).strip():
+        return str(val).strip()
+    try:
+        import streamlit as st
+        if name in st.secrets and str(st.secrets[name]).strip():
+            return str(st.secrets[name]).strip()
+    except Exception:
+        pass
+    return ""
+
+
 def _normalize_digits(text: str) -> str:
     arabic_map = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
     return text.translate(arabic_map)
@@ -42,13 +55,13 @@ def _normalize_digits(text: str) -> str:
 
 def _run_web_search(
     query: str,
-    num_results: int = 15,
+    num_results: int = 10,
     time_filter: str | None = None,
     gl: str = "sa",
     hl: str = "ar",
 ) -> str:
-    serpapi_key = os.getenv("SERPAPI_API_KEY")
-    serper_key = os.getenv("SERPER_API_KEY")
+    serpapi_key = _get_secret("SERPAPI_API_KEY")
+    serper_key = _get_secret("SERPER_API_KEY")
 
     if serpapi_key and "your_serpapi" not in serpapi_key:
         url = "https://serpapi.com/search.json"
@@ -66,8 +79,14 @@ def _run_web_search(
         response = requests.get(url, params=params, timeout=20)
         if response.status_code == 200:
             results = response.json().get("organic_results", [])
+            if not results and time_filter:
+                fallback_params = dict(params)
+                fallback_params.pop("tbs", None)
+                response = requests.get(url, params=fallback_params, timeout=20)
+                if response.status_code == 200:
+                    results = response.json().get("organic_results", [])
             if not results:
-                return "لم يتم العثور على نتائج لهذا الاستعلام ضمن الفترة الزمنية المحددة."
+                return "لم يتم العثور على نتائج لهذا الاستعلام."
             return "\n".join(
                 f"Title: {r.get('title')}\nLink: {r.get('link')}\nDate: {r.get('date', 'غير مذكور')}\nSnippet: {r.get('snippet')}\n---"
                 for r in results
@@ -95,12 +114,12 @@ def _run_web_search(
             )
         return f"خطأ في الاتصال بـ Serper: {response.status_code}"
 
-    return "لم يتم العثور على مفتاح صالح لـ SERPAPI_API_KEY أو SERPER_API_KEY في ملف .env."
+    return "لم يتم العثور على مفتاح صالح لـ SERPAPI_API_KEY أو SERPER_API_KEY في البيئة أو Secrets."
 
 
-def _extract_contacts_and_text(url: str, max_chars: int = 4500) -> dict:
+def _extract_contacts_and_text(url: str, max_chars: int = 3500) -> dict:
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=12)
+        resp = requests.get(url, headers=HEADERS, timeout=10)
         if resp.status_code != 200 or not resp.text:
             return {"text": "", "phones": [], "emails": [], "sub_links": []}
 
@@ -155,7 +174,7 @@ def _extract_contacts_and_text(url: str, max_chars: int = 4500) -> dict:
             "text": text[:max_chars],
             "phones": phones[:8],
             "emails": emails[:8],
-            "sub_links": sub_links[:3],
+            "sub_links": sub_links[:2],
         }
     except Exception:
         return {"text": "", "phones": [], "emails": [], "sub_links": []}
@@ -168,7 +187,7 @@ def search_projects_tool(query: str, time_filter: str = "qdr:m") -> str:
     معامل time_filter يحدد المدة: 'qdr:w' (آخر أسبوع)، 'qdr:m' (آخر شهر)، 'qdr:y' (آخر سنة).
     """
     try:
-        return _run_web_search(query=query, num_results=15, time_filter=time_filter)
+        return _run_web_search(query=query, num_results=10, time_filter=time_filter)
     except Exception as e:
         return f"استثناء أثناء البحث: {str(e)}"
 
@@ -178,12 +197,9 @@ def search_company_history_tool(company_name: str, location: str = "السعود
     """
     يبحث عن المشاريع السابقة والحالية ومواقع المشاريع أو الفروع لشركة محددة، بما في ذلك المشاريع المنفذة لجهات أخرى.
     """
-    query = (
-        f'"{company_name}" "{location}" '
-        f'(مشاريع OR مشروع OR عملاء OR مقاولات OR فرع OR فروع OR موقع OR مواقع OR ترسية OR تنفيذ)'
-    )
+    query = f'"{company_name}" {location} مشاريع OR فروع OR عملاء OR مقاولات'
     try:
-        return _run_web_search(query=query, num_results=10, time_filter="qdr:y")
+        return _run_web_search(query=query, num_results=8, time_filter=None)
     except Exception as e:
         return f"استثناء أثناء البحث عن مشاريع وفروع الشركة: {str(e)}"
 
@@ -196,8 +212,8 @@ def fetch_company_website_tool(company_name: str, location: str = "السعود�
     """
     try:
         search_output = _run_web_search(
-            query=f'"{company_name}" موقع رسمي OR مشاريع OR فروع OR تواصل {location}',
-            num_results=8,
+            query=f'"{company_name}" {location} موقع OR مشاريع OR فروع OR تواصل',
+            num_results=6,
         )
         urls = re.findall(r"Link:\s*(https?://[^\s\n]+)", search_output)
         blocked_domains = (
@@ -229,14 +245,14 @@ def fetch_company_website_tool(company_name: str, location: str = "السعود�
                 break
 
         if not candidate_roots:
-            return f"لم يتم العثور على موقع رسمي مباشر للشركة: {company_name}\nنتائج البحث:\n{search_output[:1500]}"
+            return f"لم يتم العثور على موقع رسمي مباشر للشركة: {company_name}\nنتائج البحث:\n{search_output[:1200]}"
 
         all_phones: list[str] = []
         all_emails: list[str] = []
         scraped_blocks: list[str] = []
 
         for root_url in candidate_roots:
-            main_info = _extract_contacts_and_text(root_url, max_chars=3500)
+            main_info = _extract_contacts_and_text(root_url, max_chars=2800)
             for p in main_info["phones"]:
                 if p not in all_phones:
                     all_phones.append(p)
@@ -245,8 +261,8 @@ def fetch_company_website_tool(company_name: str, location: str = "السعود�
                     all_emails.append(em)
 
             sub_texts: list[str] = []
-            for sub_url in main_info["sub_links"][:3]:
-                sub_info = _extract_contacts_and_text(sub_url, max_chars=2200)
+            for sub_url in main_info["sub_links"][:2]:
+                sub_info = _extract_contacts_and_text(sub_url, max_chars=1800)
                 for p in sub_info["phones"]:
                     if p not in all_phones:
                         all_phones.append(p)
@@ -264,7 +280,7 @@ def fetch_company_website_tool(company_name: str, location: str = "السعود�
                 f"Website URL: {root_url}\n"
                 f"Detected Phones: {', '.join(all_phones) or 'غير ظاهر'}\n"
                 f"Detected Emails: {', '.join(all_emails) or 'غير ظاهر'}\n"
-                f"Page Content Excerpt: {combined_excerpt[:4500]}\n---"
+                f"Page Content Excerpt: {combined_excerpt[:3500]}\n---"
             )
 
         return "\n".join(scraped_blocks)
@@ -277,7 +293,7 @@ def search_google_maps_tool(company_name: str, location: str = "السعودية
     """
     يبحث في خرائط جوجل (Google Maps) عن المواقع الفعلية والفروع وعناوين ومشاريع الشركة وأرقام هواتفها المسجلة.
     """
-    serpapi_key = os.getenv("SERPAPI_API_KEY")
+    serpapi_key = _get_secret("SERPAPI_API_KEY")
     if serpapi_key and "your_serpapi" not in serpapi_key:
         try:
             params = {
@@ -295,7 +311,7 @@ def search_google_maps_tool(company_name: str, location: str = "السعودية
                     places = [places]
                 if places:
                     lines = []
-                    for place in places[:8]:
+                    for place in places[:6]:
                         title = place.get("title", "غير مذكور")
                         address = place.get("address", "غير مذكور")
                         phone = _normalize_digits(str(place.get("phone", "غير مذكور")))
@@ -309,9 +325,9 @@ def search_google_maps_tool(company_name: str, location: str = "السعودية
         except Exception:
             pass
 
-    fallback_query = f'"{company_name}" "{location}" (site:google.com/maps/place OR "العنوان" OR "الفرع الرئيسي")'
+    fallback_query = f'"{company_name}" {location} (site:google.com/maps/place OR العنوان OR الفرع)'
     try:
-        return _run_web_search(query=fallback_query, num_results=6)
+        return _run_web_search(query=fallback_query, num_results=5)
     except Exception as e:
         return f"استثناء أثناء البحث في خرائط جوجل: {str(e)}"
 
@@ -321,9 +337,9 @@ def find_contact_info_tool(company_name: str, city_or_country: str = "السعو
     """
     يبحث في الويب ولينكدإن عن البريد الإلكتروني وأرقام الهواتف أو صفحة التواصل الرسمية لشركة محددة.
     """
-    query = f'"{company_name}" "{city_or_country}" ("email" OR "@" OR "تواصل" OR "هاتف" OR "جوال" OR "contact")'
+    query = f'"{company_name}" {city_or_country} email OR تواصل OR هاتف OR جوال'
     try:
-        return _run_web_search(query=query, num_results=8)
+        return _run_web_search(query=query, num_results=6)
     except Exception as e:
         return f"استثناء أثناء البحث عن بيانات التواصل: {str(e)}"
 
@@ -336,7 +352,7 @@ def enrich_company_tool(
     """
     يبحث عن بيانات التواصل (إيميلات وأرقام) لصناع القرار في شركة محددة عبر Apollo API.
     """
-    api_key = os.getenv("APOLLO_API_KEY")
+    api_key = _get_secret("APOLLO_API_KEY")
     if not api_key or "your-apollo" in api_key:
         return f"مفتاح Apollo غير مفعل - الشركة: {company_name}"
 
