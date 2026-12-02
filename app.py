@@ -198,4 +198,4 @@ def empty_state(title: str, sub: str) -> str:
 
 def parse_emails(raw_emails: str) -> tuple[list[str], list[str]]:
     raw_items = [p.strip() for p in re.split(r"[,،;\n]+", raw_emails or "") if p.strip()]
-    pattern = re.compile(r"^[^@\s]+@[^
+    pattern = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
