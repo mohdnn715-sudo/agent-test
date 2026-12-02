@@ -5,6 +5,7 @@ import os
 import re
 import pandas as pd
 import streamlit as st
+st.write("App started")
 from main import run_lead_generation, get_excel_path_for_lang
 import email_notifier
 
