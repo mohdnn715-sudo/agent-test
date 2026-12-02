@@ -313,7 +313,7 @@ html, body, .stApp {
   font-family: __FONT__;
   background-color: var(--bg) !important;
   max-width: 100vw !important;
-  overflow-x: hidden !important;
+  overflow-x: clip !important;
 }
 .stApp {
   background: var(--bg) !important;
@@ -336,17 +336,44 @@ html, body, .stApp {
 }
 
 .block-container {
-  padding-top: 2.2rem !important;
+  padding-top: 3.2rem !important;
   padding-bottom: 4rem !important;
   max-width: 1360px;
 }
 
+/* Keep header & sidebar toggle visible and accessible on desktop & mobile */
 header[data-testid="stHeader"] {
-  background: transparent !important;
+  background: rgba(253, 242, 248, 0.92) !important;
+  backdrop-filter: blur(8px);
+  z-index: 999990 !important;
+  pointer-events: auto !important;
 }
-[data-testid="stToolbar"],
-[data-testid="stAppToolbar"],
-[data-testid="stHeaderActionElements"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="collapsedControl"],
+button[kind="header"],
+button[data-testid="baseButton-header"],
+button[data-testid="stBaseButton-header"] {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  background-color: #ffffff !important;
+  color: var(--primary-700) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--shadow-sm) !important;
+  z-index: 999999 !important;
+}
+[data-testid="stSidebarCollapsedControl"] svg,
+[data-testid="collapsedControl"] svg,
+button[kind="header"] svg,
+button[data-testid="baseButton-header"] svg,
+button[data-testid="stBaseButton-header"] svg {
+  fill: var(--primary-700) !important;
+  color: var(--primary-700) !important;
+}
+
+/* Hide only Streamlit deploy/main menu clutter without hiding sidebar controls */
 [data-testid="stDeployButton"],
 [data-testid="stMainMenu"],
 .stDeployButton,
@@ -366,6 +393,7 @@ section[data-testid="stSidebar"] {
   background-image: none !important;
   border-inline-end: 1px solid var(--border) !important;
   overflow-x: hidden !important;
+  z-index: 999995 !important;
 }
 section[data-testid="stSidebar"] > div,
 section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {
@@ -671,14 +699,29 @@ div[data-testid="stForm"] {
 .src-name { font-weight: 600; color: var(--text) !important; }
 
 @media (max-width: 768px) {
-  html, body, .stApp, .main, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stHorizontalBlock"] {
+  html, body, .stApp, .main, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
     background-color: #fdf2f8 !important;
     background: #fdf2f8 !important;
     max-width: 100vw !important;
-    overflow-x: hidden !important;
+    overflow-x: clip !important;
+  }
+  section[data-testid="stSidebar"] {
+    width: 86vw !important;
+    max-width: 340px !important;
+    min-width: 260px !important;
+  }
+  [data-testid="stSidebarCollapsedControl"],
+  [data-testid="collapsedControl"] {
+    position: fixed !important;
+    top: 10px !important;
+    inset-inline-start: 12px !important;
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    z-index: 999999 !important;
   }
   .block-container {
-    padding: 1rem 0.85rem 3rem !important;
+    padding: 3.4rem 0.85rem 3rem !important;
     max-width: 100% !important;
     width: 100% !important;
   }
