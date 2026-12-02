@@ -3,11 +3,40 @@ import html
 import json
 import os
 import re
+import traceback
 import pandas as pd
 import streamlit as st
-st.write("App started")
-from main import run_lead_generation, get_excel_path_for_lang
-import email_notifier
+
+st.set_page_config(
+    page_title="Leads Agent - Diagnostic Mode",
+    page_icon="✦",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.write("STEP 1: App started & set_page_config executed")
+
+# --- TEST 2: Environment & Secrets ---
+env_status = {
+    "GEMINI_API_KEY": bool(os.getenv("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "")),
+    "SERPAPI_API_KEY": bool(os.getenv("SERPAPI_API_KEY") or st.secrets.get("SERPAPI_API_KEY", "")),
+    "SERPER_API_KEY": bool(os.getenv("SERPER_API_KEY") or st.secrets.get("SERPER_API_KEY", "")),
+    "APOLLO_API_KEY": bool(os.getenv("APOLLO_API_KEY") or st.secrets.get("APOLLO_API_KEY", "")),
+    "EMAIL_SENDER": bool(os.getenv("EMAIL_SENDER") or st.secrets.get("EMAIL_SENDER", "")),
+    "EMAIL_APP_PASSWORD": bool(os.getenv("EMAIL_APP_PASSWORD") or st.secrets.get("EMAIL_APP_PASSWORD", "")),
+}
+st.write("STEP 2: Env / Secrets check:", env_status)
+
+# --- TEST 3: Module Imports ---
+try:
+    from main import run_lead_generation, get_excel_path_for_lang
+    import email_notifier
+    st.write("STEP 3: Imported main and email_notifier successfully")
+except Exception as imp_err:
+    st.error("STEP 3 FAILED: Import error")
+    st.exception(imp_err)
+    st.code(traceback.format_exc())
+    st.stop()
 
 SOURCES_FILE = "custom_sources.json"
 
@@ -192,11 +221,4 @@ def kpi_card(icon: str, label: str, value, small: bool = False) -> str:
 
 def empty_state(title: str, sub: str) -> str:
     return (
-        f'<div class="empty"><div class="empty-icon">{ICONS["search"]}</div>'
-        f'<div class="empty-title">{html.escape(str(title))}</div><div class="empty-sub">{html.escape(str(sub))}</div></div>'
-    )
-
-
-def parse_emails(raw_emails: str) -> tuple[list[str], list[str]]:
-    raw_items = [p.strip() for p in re.split(r"[,،;\n]+", raw_emails or "") if p.strip()]
-    pattern = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+        f
