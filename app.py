@@ -221,4 +221,6 @@ def kpi_card(icon: str, label: str, value, small: bool = False) -> str:
 
 def empty_state(title: str, sub: str) -> str:
     return (
-        f
+        f'<div class="empty"><div class="empty-icon">{ICONS["search"]}</div>'
+        f'<div class="empty-title">{html.escape(str(title))}</div><div class="empty-sub">{html.escape(str(sub))}</div></div>'
+    )
