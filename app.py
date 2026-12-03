@@ -104,6 +104,9 @@ UI_TEXT = {
         "src_dup": "هذا المصدر موجود مسبقاً.",
         "restore_src": "استعادة المصادر الافتراضية",
         "add_btn": "إضافة",
+        "src_pin_btn": "تنزيل المصادر للتثبيت",
+        "src_pin_help": "لتثبيت المصادر على Cloud: نزّل الملف وارفعه إلى GitHub بدل custom_sources.json.",
+        "temp_note": "نزّل الملف بعد كل تشغيل: على Streamlit Cloud يُحذف عند إعادة تشغيل التطبيق.",
         "location_lbl": "النطاق الجغرافي (مدينة أو دولة)",
         "location_ph": "مثال: السعودية، جدة، الرياض",
         "date_from_lbl": "من تاريخ",
@@ -156,6 +159,9 @@ UI_TEXT = {
         "src_dup": "This source already exists.",
         "restore_src": "Restore default sources",
         "add_btn": "Add",
+        "src_pin_btn": "Download sources to pin",
+        "src_pin_help": "To keep sources on Cloud: download the file and upload it to GitHub in place of custom_sources.json.",
+        "temp_note": "Download the file after each run: on Streamlit Cloud it is deleted when the app restarts.",
         "location_lbl": "Location (City or Country)",
         "location_ph": "e.g., Saudi Arabia, Riyadh, Jeddah",
         "date_from_lbl": "From Date",
@@ -525,6 +531,9 @@ footer,
   justify-content: flex-start !important;
 }
 
+.st-key-dl_sources button { background: #ffffff !important; color: var(--primary-700) !important; border: 1px solid var(--accent-line) !important; box-shadow: none !important; transform: none !important; }
+.st-key-dl_sources button:hover { background: var(--primary) !important; color: #ffffff !important; border-color: var(--primary) !important; }
+
 /* زر التشغيل ثابت أسفل اللوحة */
 .st-key-run_btn { position: sticky; bottom: 0; z-index: 3; background: #ffffff; padding: 12px 0 18px; margin-top: 6px; border-top: 1px solid var(--border); }
 .st-key-run_btn button { min-height: 48px; font-size: 1rem; }
@@ -828,6 +837,16 @@ with st.container(key="settings_panel"):
             save_sources(sources_list)
             st.rerun()
 
+    st.download_button(
+        t["src_pin_btn"],
+        data=json.dumps(sources_list, ensure_ascii=False, indent=2),
+        file_name="custom_sources.json",
+        mime="application/json",
+        key="dl_sources",
+        use_container_width=True,
+    )
+    st.markdown(f'<div class="help">{html.escape(t["src_pin_help"])}</div>', unsafe_allow_html=True)
+
     # ----- النطاق والتاريخ -----
     st.markdown('<div class="side-label">&nbsp;</div>', unsafe_allow_html=True)
     st.session_state.location_val = st.text_input(
@@ -992,6 +1011,7 @@ if os.path.exists(excel_file):
                 file_name=os.path.basename(excel_file),
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
+        st.caption(t["temp_note"])
 
         tab_all, tab_comp = st.tabs([t["tab_all"], t["tab_company"]])
 
