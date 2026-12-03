@@ -24,7 +24,13 @@ class LeadItem(BaseModel):
     previous_projects: str = Field(description="Past or completed projects for other clients/entities")
     current_projects: str = Field(description="Current or ongoing projects")
     branches_locations: str = Field(description="Actual locations, branches, and addresses from website and Google Maps")
-    source_url: str = Field(description="Source URL")
+    source_url: str = Field(
+        description=(
+            "EXACT direct link of the individual post, video, article or tender page where this lead was found "
+            "(copy it from the 'Link:' line of the search results). "
+            "Never the homepage, a profile page, or the company website."
+        )
+    )
     contact_person: str = Field(description="Contact person name and job title")
     email: str = Field(description="Email address")
     phone: str = Field(description="Phone or mobile numbers")
@@ -134,11 +140,15 @@ def create_crew_agents_and_tasks(
         search_desc = (
             f"Search for leads, projects, and tenders matching ({niche}) in '{location}' from {from_str} to {to_str} "
             f"using the search tool with time_filter='{effective_time_filter}' and language='{lang_code}'.\n"
-            f"Queries:\n{queries_block}\nWrite all outputs strictly in English."
+            f"Queries:\n{queries_block}\n"
+            "For every result keep the exact 'Link:' URL of the individual post/video/article page "
+            "(e.g., a TikTok video or a LinkedIn post) - never shorten it to the domain or replace it with a homepage.\n"
+            "Write all outputs strictly in English."
         )
         analyze_desc = (
             f"Review extracted results for ({niche}) in '{location}' (Date range: {from_str} to {to_str}). "
             "Keep relevant leads/projects and discard unrelated items. Prioritize dates within the requested range when visible. "
+            "Keep each lead's exact original post/video/article link from the search results unchanged. "
             "Write all descriptions, statuses, sectors, and notes in English."
         )
         enrich_lines = [f"For each company (Date range: {from_str} to {to_str}), write ALL fields strictly in English:"]
@@ -149,16 +159,24 @@ def create_crew_agents_and_tasks(
         enrich_lines.append(
             "- Call 'Search Company Past Current Projects and Branches', 'Search Company Contact Info', and 'Enrich Company Contacts'."
         )
+        enrich_lines.append(
+            "- Set source_url to the exact direct link of the post/video/article where the lead was found "
+            "(taken from the search results), never the company website."
+        )
         enrich_lines.append("If unavailable, write 'Not available in sources' and keep the record.")
     else:
         search_desc = (
             f"ابحث عن الفرص والمشاريع والمناقصات المطابقة لـ ({niche}) في '{location}' خلال الفترة من {from_str} إلى {to_str} "
             f"باستخدام أداة البحث مع تمرير time_filter='{effective_time_filter}' و language='{lang_code}'.\n"
-            f"الاستعلامات:\n{queries_block}\nاكتب جميع المخرجات باللغة العربية."
+            f"الاستعلامات:\n{queries_block}\n"
+            "لكل نتيجة احتفظ بالرابط الدقيق (Link) لصفحة المنشور أو الفيديو أو الخبر نفسه "
+            "(مثل رابط فيديو تيك توك أو منشور لينكدإن)، ولا تختصره إلى النطاق ولا تستبدله بالصفحة الرئيسية.\n"
+            "اكتب جميع المخرجات باللغة العربية."
         )
         analyze_desc = (
             f"راجع النتائج المستخرجة لـ ({niche}) في '{location}' (النطاق الزمني: من {from_str} إلى {to_str}). "
             "احتفظ بالفرص والمشاريع ذات الصلة واستبعد غير ذي الصلة، مع مراعاة التواريخ ضمن النطاق المحدد متى ظهرت. "
+            "احتفظ لكل فرصة برابطها الأصلي الدقيق (المنشور أو الفيديو أو الخبر) كما ظهر في نتائج البحث دون تغيير. "
             "اكتب جميع الأوصاف والحالات والمجالات والملاحظات باللغة العربية."
         )
         enrich_lines = [f"لكل شركة (النطاق الزمني: من {from_str} إلى {to_str})، اكتب جميع الحقول باللغة العربية:"]
@@ -168,6 +186,10 @@ def create_crew_agents_and_tasks(
             enrich_lines.append(f"- استدعِ أداة 'Search Google Maps Locations' مع اسم الشركة و'{location}'.")
         enrich_lines.append(
             "- استدعِ 'Search Company Past Current Projects and Branches' و'Search Company Contact Info' و'Enrich Company Contacts'."
+        )
+        enrich_lines.append(
+            "- اجعل source_url الرابط المباشر الدقيق للمنشور أو الفيديو أو الخبر الذي ظهرت فيه الفرصة "
+            "(من نتائج البحث)، وليس موقع الشركة."
         )
         enrich_lines.append("إذا لم تتوفر معلومة، اكتب 'غير متوفر في المصادر المتاحة' ولا تحذف الشركة.")
 
