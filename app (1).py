@@ -4,6 +4,7 @@ import json
 import os
 import re
 import traceback
+from urllib.parse import urlparse
 import pandas as pd
 import streamlit as st
 
@@ -65,8 +66,13 @@ UI_TEXT = {
         "search_sec": "معايير البحث المفتوحة",
         "open_query_lbl": "عبارة البحث والقطاعات (اكتب بحرية)",
         "open_query_ph": "اكتب أي مجال أو كلمات مفتاحية، مثال: محطات وقود ومغاسل سيارات أو شواحن كهربائية",
-        "quick_add_lbl": "إدراج كلمة سريعة",
-        "quick_add_btn": "إدراج",
+        "keywords_lbl": "الكلمات المفتاحية",
+        "keywords_ph": "اكتب كلمة مفتاحية ثم اضغط أوكي",
+        "custom_sources_lbl": "المصادر (رابط بوست أو فيديو أو منصة)",
+        "custom_sources_ph": "مثال: tiktok.com أو linkedin.com/posts أو رابط محدد",
+        "ok_btn": "أوكي",
+        "search_scope_lbl": "نطاق البحث",
+        "search_scope_opts": ["العنوان والوصف", "النص الكامل", "مطابقة دقيقة"],
         "location_lbl": "النطاق الجغرافي (مدينة أو دولة)",
         "location_ph": "مثال: السعودية، جدة، الرياض",
         "date_from_lbl": "من تاريخ",
@@ -102,7 +108,7 @@ UI_TEXT = {
         "tab_company": "تفاصيل كل شركة",
         "select_comp": "اختر الشركة من القائمة المنسدلة",
         "no_src_err": "اختر مصدراً واحداً على الأقل قبل التشغيل.",
-        "no_query_err": "اكتب عبارة بحث واحدة على الأقل في حقل البحث المفتوح.",
+        "no_query_err": "اكتب عبارة بحث أو كلمة مفتاحية واحدة على الأقل.",
         "running": "جاري تشغيل وكيل الفرص والبحث والتحليل...",
         "done_new": "تم استخراج {n} فرصة جديدة. الإجمالي الحالي: {tot}",
         "no_new": "لم يتم العثور على فرص جديدة مطابقة لمعايير البحث والتاريخ المحددة.",
@@ -123,8 +129,13 @@ UI_TEXT = {
         "search_sec": "Open Search Criteria",
         "open_query_lbl": "Search Query & Sectors (Free Text)",
         "open_query_ph": "Type any sector or keywords freely, e.g., fuel stations car wash or EV charging infrastructure",
-        "quick_add_lbl": "Quick Keyword Insert",
-        "quick_add_btn": "Insert",
+        "keywords_lbl": "Keywords",
+        "keywords_ph": "Type a keyword and press OK",
+        "custom_sources_lbl": "Sources (Post/Video URL or Platform)",
+        "custom_sources_ph": "e.g. tiktok.com, linkedin.com/posts, or direct URL",
+        "ok_btn": "OK",
+        "search_scope_lbl": "Search Scope",
+        "search_scope_opts": ["Title & Snippet", "Full Content", "Exact Match"],
         "location_lbl": "Location (City or Country)",
         "location_ph": "e.g., Saudi Arabia, Riyadh, Jeddah",
         "date_from_lbl": "From Date",
@@ -160,7 +171,7 @@ UI_TEXT = {
         "tab_company": "Company Deep-Dive",
         "select_comp": "Select a company from the dropdown",
         "no_src_err": "Select at least one source before running.",
-        "no_query_err": "Enter at least one search query in the open search field.",
+        "no_query_err": "Enter at least one search query or keyword.",
         "running": "Running Leads Agent, searching sources & enriching companies...",
         "done_new": "Extracted {n} new leads. Total recorded: {tot}",
         "no_new": "No new leads matched your open search query and date range.",
@@ -264,12 +275,68 @@ def save_sources(sources: list[dict]) -> None:
         json.dump(sources, f, ensure_ascii=False, indent=2)
 
 
+def _normalize_source_filter(raw_src: str) -> str:
+    val = (raw_src or "").strip()
+    if not val:
+        return ""
+    if val.lower().startswith("site:"):
+        return val
+    if val.startswith("http://") or val.startswith("https://"):
+        parsed = urlparse(val)
+        if parsed.netloc and parsed.path and parsed.path not in ("", "/"):
+            return f'"{val}"'
+        if parsed.netloc:
+            return f"site:{parsed.netloc.lower().removeprefix('www.')}"
+    cleaned_domain = val.lower().removeprefix("www.").strip("/")
+    return f"site:{cleaned_domain}"
+
+
+def _build_effective_query(base_query: str, keywords: list[str], scope_choice: str) -> str:
+    parts = [p.strip() for p in [base_query] if p and p.strip()]
+    for kw in keywords:
+        k = kw.strip()
+        if not k:
+            continue
+        if "دقيقة" in scope_choice or "Exact" in scope_choice:
+            parts.append(f'"{k}"')
+        else:
+            parts.append(k)
+    return " ".join(parts).strip()
+
+
+try:
+    from main import run_lead_generation, get_excel_path_for_lang
+    import email_notifier
+except Exception as imp_err:
+    st.error("تعذر تحميل وحدات التشغيل الأساسية (main / email_notifier).")
+    st.exception(imp_err)
+    st.stop()
+
 if "ui_lang" not in st.session_state:
     st.session_state.ui_lang = "ar"
 if "open_search_query" not in st.session_state:
     st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
+if "keywords_chips" not in st.session_state:
+    st.session_state.keywords_chips = []
+if "sources_chips" not in st.session_state:
+    st.session_state.sources_chips = []
+if "search_scope_val" not in st.session_state:
+    st.session_state.search_scope_val = "العنوان والوصف"
 if "recipient_email_input" not in st.session_state:
     st.session_state.recipient_email_input = ""
+
+
+def _add_chip(state_key: str, input_key: str) -> None:
+    val = (st.session_state.get(input_key) or "").strip()
+    if val and val not in st.session_state[state_key]:
+        st.session_state[state_key].append(val)
+    st.session_state[input_key] = ""
+
+
+def _remove_chip(state_key: str, item: str) -> None:
+    if item in st.session_state[state_key]:
+        st.session_state[state_key].remove(item)
+
 
 lang = st.session_state.ui_lang
 t = UI_TEXT[lang]
@@ -361,12 +428,20 @@ footer,
   font-family: __FONT__ !important;
 }
 
-section[data-testid="stSidebar"] {
-  background-color: var(--sidebar-bg) !important;
-  background-image: none !important;
-  border-inline-end: 1px solid var(--border) !important;
-  overflow-x: hidden !important;
+/* Desktop sidebar layout */
+@media (min-width: 769px) {
+  section[data-testid="stSidebar"] {
+    display: block !important;
+    visibility: visible !important;
+    background-color: var(--sidebar-bg) !important;
+    background-image: none !important;
+    border-inline-end: 1px solid var(--border) !important;
+    min-width: 330px !important;
+    max-width: 370px !important;
+    overflow-x: hidden !important;
+  }
 }
+
 section[data-testid="stSidebar"] > div,
 section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] {
   background: transparent !important;
@@ -661,15 +736,16 @@ div[data-testid="stForm"] {
 .empty-sub { max-width: 460px; margin: 0 auto; font-size: 0.92rem; line-height: 1.85; color: var(--muted) !important; }
 
 .src-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 40px; padding: 6px 14px;
-  background: var(--surface); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 38px; padding: 6px 12px; margin-bottom: 4px;
+  background: var(--primary-50); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); box-shadow: var(--shadow-sm);
   transition: border-color 0.18s ease;
 }
 .src-row:hover { border-color: var(--accent-line); }
-.src-name { font-weight: 600; color: var(--text) !important; }
+.src-name { font-weight: 600; font-size: 0.88rem; color: var(--text) !important; word-break: break-word; }
 
+/* Mobile-only layout refinements */
 @media (max-width: 768px) {
   html, body, .stApp, .main, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stHorizontalBlock"] {
     background-color: #fdf2f8 !important;
@@ -734,8 +810,27 @@ if "ui_lang" not in st.session_state:
     st.session_state.ui_lang = "ar"
 if "open_search_query" not in st.session_state:
     st.session_state.open_search_query = "محطات الطاقة والوقود ومراكز الصيانة والمغاسل الأوتوماتيكية"
+if "keywords_chips" not in st.session_state:
+    st.session_state.keywords_chips = []
+if "sources_chips" not in st.session_state:
+    st.session_state.sources_chips = []
+if "search_scope_val" not in st.session_state:
+    st.session_state.search_scope_val = "العنوان والوصف"
 if "recipient_email_input" not in st.session_state:
     st.session_state.recipient_email_input = ""
+
+
+def _add_chip(state_key: str, input_key: str) -> None:
+    val = (st.session_state.get(input_key) or "").strip()
+    if val and val not in st.session_state[state_key]:
+        st.session_state[state_key].append(val)
+    st.session_state[input_key] = ""
+
+
+def _remove_chip(state_key: str, item: str) -> None:
+    if item in st.session_state[state_key]:
+        st.session_state[state_key].remove(item)
+
 
 lang = st.session_state.ui_lang
 t = UI_TEXT[lang]
@@ -811,24 +906,82 @@ with st.sidebar:
         t["open_query_lbl"],
         value=st.session_state.open_search_query,
         placeholder=t["open_query_ph"],
-        height=92,
+        height=90,
     )
 
-    quick_keywords = (
-        ["محطات وقود", "مراكز صيانة", "مغاسل سيارات", "شواحن كهربائية", "مقاولات"]
-        if lang == "ar"
-        else ["fuel stations", "auto repair", "car wash", "EV charging", "contracting"]
+    # Keywords: open input + OK button -> separate boxes below
+    st.markdown(f"**{html.escape(t['keywords_lbl'])}**")
+    kw_c1, kw_c2 = st.columns([3.4, 1.3])
+    with kw_c1:
+        st.text_input(
+            t["keywords_lbl"],
+            key="kw_open_input",
+            label_visibility="collapsed",
+            placeholder=t["keywords_ph"],
+            on_change=_add_chip,
+            args=("keywords_chips", "kw_open_input"),
+        )
+    with kw_c2:
+        st.button(
+            t["ok_btn"],
+            key="kw_ok_btn",
+            on_click=_add_chip,
+            args=("keywords_chips", "kw_open_input"),
+            use_container_width=True,
+        )
+    for idx, kw in enumerate(st.session_state.keywords_chips):
+        r1, r2 = st.columns([5.2, 1])
+        r1.markdown(
+            f'<div class="src-row"><span class="src-name">{html.escape(kw)}</span></div>',
+            unsafe_allow_html=True,
+        )
+        r2.button(
+            "✕",
+            key=f"del_kw_{idx}_{kw}",
+            on_click=_remove_chip,
+            args=("keywords_chips", kw),
+        )
+
+    # Sources: open input + OK button -> separate boxes below (e.g. specific post/video URL or platform)
+    st.markdown(f"**{html.escape(t['custom_sources_lbl'])}**")
+    src_c1, src_c2 = st.columns([3.4, 1.3])
+    with src_c1:
+        st.text_input(
+            t["custom_sources_lbl"],
+            key="src_open_input",
+            label_visibility="collapsed",
+            placeholder=t["custom_sources_ph"],
+            on_change=_add_chip,
+            args=("sources_chips", "src_open_input"),
+        )
+    with src_c2:
+        st.button(
+            t["ok_btn"],
+            key="src_ok_btn",
+            on_click=_add_chip,
+            args=("sources_chips", "src_open_input"),
+            use_container_width=True,
+        )
+    for idx, s_item in enumerate(st.session_state.sources_chips):
+        r1, r2 = st.columns([5.2, 1])
+        r1.markdown(
+            f'<div class="src-row"><span class="src-name">{html.escape(s_item)}</span></div>',
+            unsafe_allow_html=True,
+        )
+        r2.button(
+            "✕",
+            key=f"del_src_chip_{idx}_{s_item}",
+            on_click=_remove_chip,
+            args=("sources_chips", s_item),
+        )
+
+    scope_opts = t["search_scope_opts"]
+    scope_idx = scope_opts.index(st.session_state.search_scope_val) if st.session_state.search_scope_val in scope_opts else 0
+    st.session_state.search_scope_val = st.selectbox(
+        t["search_scope_lbl"],
+        options=scope_opts,
+        index=scope_idx,
     )
-    q_col1, q_col2 = st.columns([2.2, 1])
-    chosen_quick = q_col1.selectbox(
-        t["quick_add_lbl"],
-        options=quick_keywords,
-        label_visibility="collapsed",
-    )
-    if q_col2.button(t["quick_add_btn"], use_container_width=True):
-        current_q = st.session_state.open_search_query.strip()
-        st.session_state.open_search_query = f"{current_q} {chosen_quick}".strip() if current_q else chosen_quick
-        st.rerun()
 
     location = st.text_input(
         t["location_lbl"],
@@ -870,7 +1023,24 @@ with st.sidebar:
 
     run_clicked = st.button(t["run_btn"], type="primary", use_container_width=True)
 
-final_niche = st.session_state.open_search_query.strip()
+for idx, custom_s in enumerate(st.session_state.sources_chips):
+    s_filter = _normalize_source_filter(custom_s)
+    if s_filter:
+        active_sources.append({
+            "id": f"chip_src_{idx}",
+            "name_ar": custom_s,
+            "name_en": custom_s,
+            "site_filter": s_filter,
+            "keywords_ar": "",
+            "keywords_en": "",
+            "enabled": True,
+        })
+
+final_niche = _build_effective_query(
+    base_query=st.session_state.open_search_query,
+    keywords=st.session_state.keywords_chips,
+    scope_choice=st.session_state.search_scope_val,
+)
 
 if run_clicked:
     if not active_sources:
@@ -964,7 +1134,11 @@ if os.path.exists(excel_file):
 
         with tab_all:
             if not all_df.empty:
-                st.dataframe(all_df, use_container_width=True, hide_index=True)
+                url_col = "Source URL" if lang == "en" else "رابط المصدر"
+                col_cfg = {}
+                if url_col in all_df.columns:
+                    col_cfg[url_col] = st.column_config.LinkColumn(url_col)
+                st.dataframe(all_df, use_container_width=True, hide_index=True, column_config=col_cfg)
             else:
                 st.markdown(empty_state(t["empty_title"], t["no_new"]), unsafe_allow_html=True)
 
