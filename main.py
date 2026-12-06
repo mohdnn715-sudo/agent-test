@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+import io
 import os
 import re
 import pandas as pd
@@ -43,6 +44,13 @@ COLUMN_RENAMES_EN = {
     "contact_person": "Contact Person",
     "email": "Email",
     "phone": "Phone",
+}
+
+
+# عمودان يُضافان لكل صف جديد لربط النتيجة بجولة البحث التي أنتجتها
+RUN_COLS = {
+    "ar": ("كلمات البحث", "وقت التشغيل"),
+    "en": ("Search Keywords", "Run Time"),
 }
 
 
@@ -143,6 +151,22 @@ def _write_leads_workbook(df: pd.DataFrame, excel_path: str, language: str = "ar
                 comp_df[projects_cols].to_excel(writer, sheet_name=sheet_name, startrow=start_row, index=False)
 
 
+def build_workbook_bytes(df: pd.DataFrame, language: str = "ar") -> bytes:
+    """يبني ملف Excel (All_Leads + ورقة لكل شركة) من الجدول المعطى في الذاكرة."""
+    buffer = io.BytesIO()
+    _write_leads_workbook(df, buffer, language)
+    return buffer.getvalue()
+
+
+def latest_run_rows(df: pd.DataFrame, language: str = "ar") -> tuple[pd.DataFrame, bool]:
+    """يرجع صفوف آخر جولة بحث فقط. الثاني False إذا لا توجد بيانات جولات (ملف قديم)."""
+    _, time_col = RUN_COLS["en" if str(language).lower().startswith("en") else "ar"]
+    if time_col not in df.columns or df[time_col].dropna().empty:
+        return df, False
+    latest = df[time_col].dropna().astype(str).max()
+    return df[df[time_col].astype(str) == latest].reset_index(drop=True), True
+
+
 def run_lead_generation(
     niche: str,
     location: str,
@@ -194,6 +218,10 @@ def run_lead_generation(
     renames_map = COLUMN_RENAMES_EN if is_en else COLUMN_RENAMES_AR
     existing_renames = {k: v for k, v in renames_map.items() if k in new_df.columns}
     new_df = new_df.rename(columns=existing_renames)
+
+    kw_col, time_col = RUN_COLS["en" if is_en else "ar"]
+    new_df[kw_col] = re.sub(r"\s+OR\s+", ", " if is_en else "، ", str(niche).replace('"', "")).strip()
+    new_df[time_col] = datetime.now(timezone(timedelta(hours=3))).strftime("%Y-%m-%d %H:%M:%S")
 
     if os.path.exists(target_excel):
         try:
