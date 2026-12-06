@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 import html
+import io
 import json
 import os
 import re
@@ -104,6 +105,11 @@ UI_TEXT = {
         "src_dup": "هذا المصدر موجود مسبقاً.",
         "restore_src": "استعادة المصادر الافتراضية",
         "add_btn": "إضافة",
+        "view_last": "آخر تشغيل",
+        "view_all": "السجل الكامل",
+        "m_last": "فرص آخر تشغيل",
+        "run_info": "كلمات البحث: {kw}  •  وقت التشغيل: {tm}",
+        "legacy_note": "الملف الحالي لا يحتوي بيانات الجولات، فيُعرض السجل الكامل حتى تشغّل بحثاً جديداً.",
         "src_pin_btn": "تنزيل المصادر للتثبيت",
         "src_pin_help": "لتثبيت المصادر على Cloud: نزّل الملف وارفعه إلى GitHub بدل custom_sources.json.",
         "temp_note": "نزّل الملف بعد كل تشغيل: على Streamlit Cloud يُحذف عند إعادة تشغيل التطبيق.",
@@ -159,6 +165,11 @@ UI_TEXT = {
         "src_dup": "This source already exists.",
         "restore_src": "Restore default sources",
         "add_btn": "Add",
+        "view_last": "Last run",
+        "view_all": "Full history",
+        "m_last": "Last Run Leads",
+        "run_info": "Keywords: {kw}  •  Run time: {tm}",
+        "legacy_note": "The current file has no run data, so the full history is shown until you run a new search.",
         "src_pin_btn": "Download sources to pin",
         "src_pin_help": "To keep sources on Cloud: download the file and upload it to GitHub in place of custom_sources.json.",
         "temp_note": "Download the file after each run: on Streamlit Cloud it is deleted when the app restarts.",
@@ -359,7 +370,7 @@ def save_sources(sources: list[dict]) -> None:
 
 
 try:
-    from main import run_lead_generation, get_excel_path_for_lang
+    from main import run_lead_generation, get_excel_path_for_lang, build_workbook_bytes, latest_run_rows, RUN_COLS
     import email_notifier
 except Exception as imp_err:
     st.error("تعذر تحميل وحدات التشغيل الأساسية (main / email_notifier).")
@@ -537,6 +548,9 @@ footer,
 /* زر التشغيل ثابت أسفل اللوحة */
 .st-key-run_btn { position: sticky; bottom: 0; z-index: 3; background: #ffffff; padding: 12px 0 18px; margin-top: 6px; border-top: 1px solid var(--border); }
 .st-key-run_btn button { min-height: 48px; font-size: 1rem; }
+
+/* تعليقات النتائج تتبع اتجاه اللغة */
+[data-testid="stCaptionContainer"] { width: 100%; text-align: __ALIGN__ !important; }
 
 /* ---------- Hero ---------- */
 .hero {
@@ -939,6 +953,8 @@ if run_clicked:
                 )
                 new_cnt = len(new_df) if new_df is not None else 0
                 tot_cnt = len(combined_df) if combined_df is not None else 0
+                st.session_state.last_run_empty = new_cnt == 0
+                st.session_state.results_view = "last"
 
                 if send_email_opt and valid_recipients and os.path.exists(excel_file):
                     sent = dispatch_custom_email(
@@ -987,13 +1003,43 @@ def link_columns(df: pd.DataFrame) -> dict:
 
 if os.path.exists(excel_file):
     try:
-        xl = pd.ExcelFile(excel_file)
-        all_df = pd.read_excel(excel_file, sheet_name="All_Leads") if "All_Leads" in xl.sheet_names else pd.DataFrame()
-        company_sheets = [s for s in xl.sheet_names if s != "All_Leads"]
+        with open(excel_file, "rb") as f:
+            file_bytes = f.read()
+        xl_hist = pd.ExcelFile(io.BytesIO(file_bytes))
+        hist_df = pd.read_excel(xl_hist, sheet_name="All_Leads") if "All_Leads" in xl_hist.sheet_names else pd.DataFrame()
+        latest_df, has_run_info = latest_run_rows(hist_df, lang)
+
+        # الافتراضي: نتائج آخر تشغيل فقط (كلمات البحث الحالية). السجل الكامل بمفتاح اختياري.
+        showing_last = False
+        if has_run_info:
+            view_key = st.radio(
+                t["results_title"],
+                options=["last", "all"],
+                format_func=lambda k: t["view_last"] if k == "last" else t["view_all"],
+                horizontal=True,
+                key="results_view",
+                label_visibility="collapsed",
+            )
+            showing_last = view_key == "last"
+        elif not hist_df.empty:
+            st.caption(t["legacy_note"])
+
+        if showing_last:
+            view_df = hist_df.iloc[0:0] if st.session_state.get("last_run_empty") else latest_df
+        else:
+            view_df = hist_df
+
+        view_bytes = file_bytes
+        company_sheets: list[str] = []
+        if not view_df.empty:
+            if showing_last:
+                view_bytes = build_workbook_bytes(view_df, lang)
+            xl_view = pd.ExcelFile(io.BytesIO(view_bytes))
+            company_sheets = [s for s in xl_view.sheet_names if s != "All_Leads"]
 
         k1, k2, k3, k4 = st.columns(4)
         with k1:
-            st.markdown(kpi_card("leads", t["m_total"], len(all_df)), unsafe_allow_html=True)
+            st.markdown(kpi_card("leads", t["m_last"] if showing_last else t["m_total"], len(view_df)), unsafe_allow_html=True)
         with k2:
             st.markdown(kpi_card("companies", t["m_companies"], len(company_sheets)), unsafe_allow_html=True)
         with k3:
@@ -1004,20 +1050,25 @@ if os.path.exists(excel_file):
                 unsafe_allow_html=True,
             )
 
-        with open(excel_file, "rb") as f:
+        if showing_last and not view_df.empty:
+            kw_col, time_col = RUN_COLS[lang]
+            st.caption(t["run_info"].format(kw=view_df[kw_col].iloc[0], tm=view_df[time_col].iloc[0]))
+
+        if not view_df.empty:
+            base_name = os.path.splitext(os.path.basename(excel_file))[0]
             st.download_button(
                 label=t["download_btn"],
-                data=f.read(),
-                file_name=os.path.basename(excel_file),
+                data=view_bytes,
+                file_name=f"{base_name}_last_run.xlsx" if showing_last else os.path.basename(excel_file),
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
-        st.caption(t["temp_note"])
+            st.caption(t["temp_note"])
 
         tab_all, tab_comp = st.tabs([t["tab_all"], t["tab_company"]])
 
         with tab_all:
-            if not all_df.empty:
-                st.dataframe(all_df, use_container_width=True, hide_index=True, column_config=link_columns(all_df))
+            if not view_df.empty:
+                st.dataframe(view_df, use_container_width=True, hide_index=True, column_config=link_columns(view_df))
             else:
                 st.markdown(empty_state(t["empty_title"], t["no_new"]), unsafe_allow_html=True)
 
@@ -1025,7 +1076,7 @@ if os.path.exists(excel_file):
             if company_sheets:
                 selected_comp = st.selectbox(t["select_comp"], options=company_sheets)
                 if selected_comp:
-                    comp_df = pd.read_excel(excel_file, sheet_name=selected_comp)
+                    comp_df = pd.read_excel(io.BytesIO(view_bytes), sheet_name=selected_comp)
                     st.dataframe(comp_df, use_container_width=True, hide_index=True, column_config=link_columns(comp_df))
             else:
                 st.markdown(empty_state(t["empty_title"], t["no_excel"]), unsafe_allow_html=True)
