@@ -59,6 +59,45 @@ RUN_COLS = {
 }
 
 
+SCORE_COL = {"ar": "درجة الجاهزية", "en": "Readiness Score"}
+
+
+def _has(v) -> bool:
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return False
+    t = str(v).strip()
+    return bool(t) and not re.search(r"غير\s*(متوفر|متاح)|not\s+available|^(n/?a|none|nan|-)$", t, re.I)
+
+
+def _is_direct_link(url) -> bool:
+    """رابط مباشر لمنشور/صفحة، وليس الصفحة الرئيسية للموقع."""
+    if not _has(url):
+        return False
+    m = re.match(r"https?://[^/]+(/[^?#]*)?", str(url).strip())
+    path = (m.group(1) or "") if m else ""
+    return len(path.strip("/")) > 3
+
+
+def score_leads(df: pd.DataFrame, language: str = "ar") -> pd.DataFrame:
+    """درجة جاهزية الفرصة للتواصل (0-100): هاتف 30، إيميل 25، رابط مباشر 25، موقع 10، شخص مسؤول 10."""
+    is_en = str(language).lower().startswith("en")
+    m = COLUMN_RENAMES_EN if is_en else COLUMN_RENAMES_AR
+
+    def col(key):
+        return df[m[key]] if m[key] in df.columns else pd.Series([None] * len(df), index=df.index)
+
+    out = df.copy()
+    score = (
+        col("phone").map(_has) * 30
+        + col("email").map(_has) * 25
+        + col("source_url").map(_is_direct_link) * 25
+        + col("company_website").map(_has) * 10
+        + col("contact_person").map(_has) * 10
+    )
+    out[SCORE_COL["en" if is_en else "ar"]] = score.astype(int)
+    return out
+
+
 def get_excel_path_for_lang(language: str = "ar") -> str:
     return "Sales_Leads_EN.xlsx" if str(language).lower().startswith("en") else "Sales_Leads_AR.xlsx"
 
@@ -253,6 +292,8 @@ def run_lead_generation(
         except Exception as exc:
             print(f"[contact-enrich] skipped: {exc}")
 
+    new_df = score_leads(new_df, "en" if is_en else "ar")
+
     if old_df is not None:
         try:
             combined_df = pd.concat([old_df, new_df], ignore_index=True)
@@ -266,6 +307,10 @@ def run_lead_generation(
     dedup_cols = [c for c in [url_col, proj_col] if c in combined_df.columns]
     if dedup_cols:
         combined_df = combined_df.drop_duplicates(subset=dedup_cols, keep="last").reset_index(drop=True)
+
+    score_col = SCORE_COL["en" if is_en else "ar"]
+    combined_df = score_leads(combined_df.drop(columns=[score_col], errors="ignore"), "en" if is_en else "ar")
+    combined_df = combined_df.sort_values(score_col, ascending=False, kind="stable").reset_index(drop=True)
 
     _write_leads_workbook(combined_df, excel_path=target_excel, language="en" if is_en else "ar")
 
