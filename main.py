@@ -8,6 +8,11 @@ from crewai import Crew, Process
 from agents import create_crew_agents_and_tasks
 from email_notifier import send_leads_email
 
+try:
+    from contact_enricher import enrich_dataframe
+except Exception:  # الوحدة اختيارية: غيابها لا يوقف التشغيل
+    enrich_dataframe = None
+
 load_dotenv()
 
 COLUMN_RENAMES_AR = {
@@ -223,9 +228,33 @@ def run_lead_generation(
     new_df[kw_col] = re.sub(r"\s+OR\s+", ", " if is_en else "، ", str(niche).replace('"', "")).strip()
     new_df[time_col] = datetime.now(timezone(timedelta(hours=3))).strftime("%Y-%m-%d %H:%M:%S")
 
+    old_df = None
     if os.path.exists(target_excel):
         try:
-            old_df = pd.read_excel(target_excel, sheet_name="All_Leads")
+            old_df = pd.read_excel(target_excel, sheet_name="All_Leads", dtype=str)
+        except Exception:
+            old_df = None
+
+    # إثراء برمجي لبيانات التواصل (يملأ الفارغ فقط، ولا يوقف التشغيل عند أي خطأ)
+    if enrich_dataframe is not None and (use_website_scraper or use_google_maps):
+        try:
+            cols = {
+                "company": renames_map["company_name"],
+                "phone": renames_map["phone"],
+                "email": renames_map["email"],
+                "website": renames_map["company_website"],
+                "branches": renames_map["branches_locations"],
+            }
+            new_df, st_ = enrich_dataframe(
+                new_df, cols, location, language="en" if is_en else "ar",
+                use_website=use_website_scraper, use_maps=use_google_maps, cache_df=old_df,
+            )
+            print(f"[contact-enrich] {st_}")
+        except Exception as exc:
+            print(f"[contact-enrich] skipped: {exc}")
+
+    if old_df is not None:
+        try:
             combined_df = pd.concat([old_df, new_df], ignore_index=True)
         except Exception:
             combined_df = new_df
