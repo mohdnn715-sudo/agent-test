@@ -18,6 +18,28 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+def _password_gate() -> None:
+    """بوابة كلمة مرور اختيارية: تعمل فقط إذا ضُبط APP_PASSWORD في Secrets أو البيئة."""
+    pw = os.getenv("APP_PASSWORD", "")
+    if not pw:
+        try:
+            pw = str(st.secrets.get("APP_PASSWORD", ""))
+        except Exception:
+            pw = ""
+    if not pw or st.session_state.get("authed"):
+        return
+    st.markdown("### 🔒 وكيل الفرص • Leads Agent")
+    entered = st.text_input("كلمة المرور / Password", type="password")
+    if entered:
+        if entered == pw:
+            st.session_state["authed"] = True
+            st.rerun()
+        st.error("كلمة المرور غير صحيحة / Wrong password")
+    st.stop()
+
+
+_password_gate()
+
 SOURCES_FILE = "custom_sources.json"
 
 DEFAULT_SOURCES = [
@@ -370,7 +392,7 @@ def save_sources(sources: list[dict]) -> None:
 
 
 try:
-    from main import run_lead_generation, get_excel_path_for_lang, build_workbook_bytes, latest_run_rows, RUN_COLS
+    from main import run_lead_generation, get_excel_path_for_lang, build_workbook_bytes, latest_run_rows, RUN_COLS, SCORE_COL
     import email_notifier
 except Exception as imp_err:
     st.error("تعذر تحميل وحدات التشغيل الأساسية (main / email_notifier).")
@@ -998,6 +1020,8 @@ def link_columns(df: pd.DataFrame) -> dict:
     for col in df.columns:
         if col in ("رابط المصدر", "Source URL", "رابط موقع الشركة", "Company Website"):
             cfg[col] = st.column_config.LinkColumn(col)
+        elif col in ("درجة الجاهزية", "Readiness Score"):
+            cfg[col] = st.column_config.ProgressColumn(col, min_value=0, max_value=100, format="%d")
     return cfg
 
 
@@ -1006,7 +1030,10 @@ if os.path.exists(excel_file):
         with open(excel_file, "rb") as f:
             file_bytes = f.read()
         xl_hist = pd.ExcelFile(io.BytesIO(file_bytes))
-        hist_df = pd.read_excel(xl_hist, sheet_name="All_Leads") if "All_Leads" in xl_hist.sheet_names else pd.DataFrame()
+        hist_df = pd.read_excel(xl_hist, sheet_name="All_Leads", dtype=str) if "All_Leads" in xl_hist.sheet_names else pd.DataFrame()
+        for _sc in SCORE_COL.values():
+            if _sc in hist_df.columns:
+                hist_df[_sc] = pd.to_numeric(hist_df[_sc], errors="coerce").fillna(0).astype(int)
         latest_df, has_run_info = latest_run_rows(hist_df, lang)
 
         # الافتراضي: نتائج آخر تشغيل فقط (كلمات البحث الحالية). السجل الكامل بمفتاح اختياري.
