@@ -53,6 +53,69 @@ def _normalize_digits(text: str) -> str:
     return text.translate(arabic_map)
 
 
+SEARCH_FAILED_NOTE = (
+    "فشل البحث الفعلي ({reason}). لا تختلق نتائج ولا شركات من معرفتك؛ "
+    "إذا لم تتوفر نتائج حقيقية فأرجع leads فارغة."
+)
+
+
+def _fmt_results(results: list[dict]) -> str:
+    return "\n".join(
+        f"Title: {r.get('title')}\nLink: {r.get('link')}\nDate: {r.get('date', 'غير مذكور')}\nSnippet: {r.get('snippet')}\n---"
+        for r in results
+    )
+
+
+def _search_serpapi(key: str, query: str, num_results: int, time_filter, gl: str, hl: str):
+    """يرجع (قائمة نتائج | None، رسالة خطأ | None). None مع خطأ = فشل الخدمة (رصيد/مفتاح/اتصال)."""
+    url = "https://serpapi.com/search.json"
+    params = {"engine": "google", "q": query, "num": num_results, "gl": gl, "hl": hl, "api_key": key}
+    if time_filter:
+        params["tbs"] = time_filter
+    try:
+        response = requests.get(url, params=params, timeout=20)
+        if response.status_code != 200:
+            return None, f"SerpAPI {response.status_code}: {response.text[:120]}"
+        results = response.json().get("organic_results", [])
+        if not results and time_filter:
+            params.pop("tbs", None)
+            response = requests.get(url, params=params, timeout=20)
+            if response.status_code == 200:
+                results = response.json().get("organic_results", [])
+        return results, None
+    except Exception as exc:
+        return None, f"SerpAPI exception: {exc}"
+
+
+def _search_serper(key: str, query: str, num_results: int, time_filter, gl: str, hl: str):
+    payload = {"q": query, "num": num_results, "gl": gl, "hl": hl}
+    if time_filter:
+        payload["tbs"] = time_filter
+    try:
+        response = requests.post(
+            "https://google.serper.dev/search",
+            headers={"X-API-KEY": key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=15,
+        )
+        if response.status_code != 200:
+            return None, f"Serper {response.status_code}: {response.text[:120]}"
+        rows = response.json().get("organic", [])
+        if not rows and time_filter:
+            payload.pop("tbs", None)
+            response = requests.post(
+                "https://google.serper.dev/search",
+                headers={"X-API-KEY": key, "Content-Type": "application/json"},
+                json=payload,
+                timeout=15,
+            )
+            if response.status_code == 200:
+                rows = response.json().get("organic", [])
+        return rows, None
+    except Exception as exc:
+        return None, f"Serper exception: {exc}"
+
+
 def _run_web_search(
     query: str,
     num_results: int = 10,
@@ -60,61 +123,26 @@ def _run_web_search(
     gl: str = "sa",
     hl: str = "ar",
 ) -> str:
+    """SerpAPI أولاً، وعند فشله (نفاد الرصيد مثلاً) ينتقل تلقائياً إلى Serper."""
     serpapi_key = _get_secret("SERPAPI_API_KEY")
     serper_key = _get_secret("SERPER_API_KEY")
+    use_serpapi = bool(serpapi_key and "your_serpapi" not in serpapi_key)
+    use_serper = bool(serper_key and "your-serper" not in serper_key)
+    if not (use_serpapi or use_serper):
+        return SEARCH_FAILED_NOTE.format(reason="لا يوجد مفتاح SERPAPI_API_KEY أو SERPER_API_KEY")
 
-    if serpapi_key and "your_serpapi" not in serpapi_key:
-        url = "https://serpapi.com/search.json"
-        params = {
-            "engine": "google",
-            "q": query,
-            "num": num_results,
-            "gl": gl,
-            "hl": hl,
-            "api_key": serpapi_key,
-        }
-        if time_filter:
-            params["tbs"] = time_filter
-
-        response = requests.get(url, params=params, timeout=20)
-        if response.status_code == 200:
-            results = response.json().get("organic_results", [])
-            if not results and time_filter:
-                fallback_params = dict(params)
-                fallback_params.pop("tbs", None)
-                response = requests.get(url, params=fallback_params, timeout=20)
-                if response.status_code == 200:
-                    results = response.json().get("organic_results", [])
-            if not results:
-                return "لم يتم العثور على نتائج لهذا الاستعلام."
-            return "\n".join(
-                f"Title: {r.get('title')}\nLink: {r.get('link')}\nDate: {r.get('date', 'غير مذكور')}\nSnippet: {r.get('snippet')}\n---"
-                for r in results
-            )
-        return f"خطأ في الاتصال بـ SerpAPI: {response.status_code} - {response.text[:200]}"
-
-    if serper_key and "your-serper" not in serper_key:
-        url = "https://google.serper.dev/search"
-        headers = {
-            "X-API-KEY": serper_key,
-            "Content-Type": "application/json",
-        }
-        payload = {"q": query, "num": num_results, "gl": gl, "hl": hl}
-        if time_filter:
-            payload["tbs"] = time_filter
-
-        response = requests.post(url, headers=headers, json=payload, timeout=15)
-        if response.status_code == 200:
-            results = response.json().get("organic", [])
-            if not results:
-                return "لم يتم العثور على نتائج لهذا الاستعلام عبر Serper."
-            return "\n".join(
-                f"Title: {r.get('title')}\nLink: {r.get('link')}\nDate: {r.get('date', 'غير مذكور')}\nSnippet: {r.get('snippet')}\n---"
-                for r in results
-            )
-        return f"خطأ في الاتصال بـ Serper: {response.status_code}"
-
-    return "لم يتم العثور على مفتاح صالح لـ SERPAPI_API_KEY أو SERPER_API_KEY في البيئة أو Secrets."
+    errors: list[str] = []
+    if use_serpapi:
+        results, err = _search_serpapi(serpapi_key, query, num_results, time_filter, gl, hl)
+        if err is None:
+            return _fmt_results(results) if results else "لم يتم العثور على نتائج لهذا الاستعلام."
+        errors.append(err)
+    if use_serper:
+        results, err = _search_serper(serper_key, query, num_results, time_filter, gl, hl)
+        if err is None:
+            return _fmt_results(results) if results else "لم يتم العثور على نتائج لهذا الاستعلام عبر Serper."
+        errors.append(err)
+    return SEARCH_FAILED_NOTE.format(reason=" | ".join(errors))
 
 
 def _extract_contacts_and_text(url: str, max_chars: int = 3500) -> dict:
