@@ -255,6 +255,13 @@ def run_lead_generation(
     elif hasattr(result, "json_dict") and isinstance(result.json_dict, dict):
         leads_data = result.json_dict.get("leads", [])
 
+    # حماية من الفرص المختلقة: إن فشل البحث (نفاد رصيد API مثلاً) قد يكتب النموذج شركات من معرفته
+    # ويضع رابط الموقع الرئيسي كمصدر. الفرصة الحقيقية دائماً لها رابط مباشر لمنشور/صفحة.
+    before = len(leads_data)
+    leads_data = [x for x in leads_data if _is_direct_link(x.get("source_url"))]
+    if before != len(leads_data):
+        print(f"[leads-filter] dropped {before - len(leads_data)} lead(s) without a direct source link")
+
     if not leads_data:
         return pd.DataFrame(), pd.DataFrame()
 
